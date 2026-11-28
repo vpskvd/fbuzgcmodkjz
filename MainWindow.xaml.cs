@@ -93,6 +93,7 @@ public partial class MainWindow : Window
     private ReplayLibrary _library = null!;
     private DispatcherTimer? _infoBarTimer;
     private Storyboard? _infoBarMotion;
+    private bool _infoBarClosing;
     private bool _galleryChangingFilter;
     private bool _settingsControlsNeedSync;
     private ReplayItem? _viewerItem;
@@ -1716,8 +1717,8 @@ public partial class MainWindow : Window
                 case "state": ReadPlayerState(root); break;
                 case "fs":
                     string act = root.TryGetProperty("act", out var ae) ? ae.GetString() ?? "" : "";
-                    if (act == "Exit") ExitVideoFullscreen();
-                    else if (act == "enter" && _viewerItem != null && !_isEditingVideo) EnterVideoFullscreen();
+                    if (string.Equals(act, "exit", StringComparison.OrdinalIgnoreCase)) ExitVideoFullscreen();
+                    else if (string.Equals(act, "enter", StringComparison.OrdinalIgnoreCase) && _viewerItem != null && !_isEditingVideo) EnterVideoFullscreen();
                     break;
                 case "crop":
                     if (root.TryGetProperty("x", out var cx) && cx.TryGetInt32(out int x)) _cropX = x;
@@ -3221,7 +3222,7 @@ public partial class MainWindow : Window
             Logger.Warn($"update download failed: {ex.Message}");
             UpdateStatusText.Text = "update download failed";
             CheckUpdateButtonText.Text = _availableUpdate?.LatestVersion is { } lv
-                ? $"Install v{lv.Major}.{lv.Minor}.{lv.Build}"
+                ? $"install v{lv.Major}.{lv.Minor}.{lv.Build}"
                 : "check for updates";
             ShowInfoBar(InfoBarSeverity.Error, "Update failed", ex.Message);
         }
@@ -3417,7 +3418,9 @@ public partial class MainWindow : Window
 
     private void ShowInfoBar(InfoBarSeverity severity, string title, string message)
     {
-        bool wasOpen = StatusInfoBar.IsOpen;
+        bool wasOpen = StatusInfoBar.IsOpen || StatusInfoBar.Visibility == Visibility.Visible;
+        _infoBarClosing = false;
+        StatusInfoBar.IsHitTestVisible = true;
         StatusInfoBar.Severity = severity;
         StatusInfoBar.Title = title.ToLowerInvariant();
         StatusInfoBar.Message = message.ToLowerInvariant();
@@ -3432,19 +3435,43 @@ public partial class MainWindow : Window
     private void ClearInfoBar()
     {
         _infoBarTimer?.Stop();
-        if (StatusInfoBar.IsOpen) AnimateInfoBar(show: false);
+        if (_infoBarClosing) return;
+        if (!StatusInfoBar.IsOpen && StatusInfoBar.Visibility != Visibility.Visible) return;
+        _infoBarClosing = true;
+        StatusInfoBar.IsHitTestVisible = false;
+        AnimateInfoBar(show: false);
     }
 
     private void StatusInfoBar_Closing(InfoBar sender, InfoBarClosingEventArgs args)
     {
-        if (args.Reason != InfoBarCloseReason.CloseButton || !_uiSettings.AnimationsEnabled) return;
+        if (args.Reason != InfoBarCloseReason.CloseButton) return;
+        _infoBarTimer?.Stop();
+        if (!_uiSettings.AnimationsEnabled)
+        {
+            _infoBarMotion?.Stop();
+            _infoBarMotion = null;
+            _infoBarClosing = false;
+            return;
+        }
         args.Cancel = true;
-        ClearInfoBar();
+        if (_infoBarClosing) return;
+        _infoBarClosing = true;
+        StatusInfoBar.IsHitTestVisible = false;
+        _dq.TryEnqueue(() =>
+        {
+            if (_infoBarClosing) AnimateInfoBar(show: false);
+        });
     }
 
     private void StatusInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         _infoBarTimer?.Stop();
+        _infoBarMotion?.Stop();
+        _infoBarMotion = null;
+        _infoBarClosing = false;
+        StatusInfoBar.IsHitTestVisible = true;
+        StatusInfoBar.Opacity = 1;
+        StatusInfoOffset.Y = 0;
         StatusInfoBar.Visibility = Visibility.Collapsed;
     }
 
