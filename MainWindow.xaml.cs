@@ -1444,6 +1444,23 @@ public partial class MainWindow : Window
 
     private void PlayerViewport_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateInlinePlayerBounds();
 
+    private void ViewerToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ViewerToolbar is null || ViewerMetadata is null || ViewerBackButton is null ||
+            ViewerActions is null || ViewerCategoryText is null || ViewerToolbar.ActualWidth <= 0)
+            return;
+
+        double controlsWidth = Math.Max(ViewerBackButton.ActualWidth, ViewerActions.ActualWidth);
+        double inset = ViewerToolbar.Padding.Left + ViewerToolbar.BorderThickness.Left + 12;
+        double inlineWidth = ViewerToolbar.ActualWidth - 2 * (controlsWidth + inset);
+        bool separateRow = inlineWidth < 300;
+        double metadataWidth = separateRow ? ViewerToolbar.ActualWidth - 2 * inset : inlineWidth;
+        Grid.SetRow(ViewerMetadata, separateRow ? 1 : 0);
+        ViewerMetadata.Margin = separateRow ? new Thickness(0, 0, 0, 8) : new Thickness(0);
+        ViewerMetadata.MaxWidth = Math.Max(0, metadataWidth);
+        ViewerCategoryText.MaxWidth = Math.Clamp(metadataWidth * 0.4 - 20, 0, 200);
+    }
+
     private void UpdateInlinePlayerBounds()
     {
         if (PlayerViewport == null || PlayerCard == null || InlinePlayerHost == null) return;

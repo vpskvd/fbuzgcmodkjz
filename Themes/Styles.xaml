@@ -87,6 +87,12 @@
     <Style x:Key="EditorValueLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
         <Setter Property="Margin" Value="0,2,0,0"/>
         <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <TranslateTransform Y="0.5"/>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ================================================================== -->

@@ -820,17 +820,17 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Properly spaced non-colliding viewer toolbar -->
-                <Grid x:Name="ViewerToolbar" Margin="0,0,0,12" MinHeight="48" Padding="8,0" ColumnSpacing="12"
+                <Grid x:Name="ViewerToolbar" Margin="0,0,0,12" MinHeight="48" Padding="8,0"
+                      SizeChanged="ViewerToolbar_SizeChanged"
                       Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" MinHeight="46"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Button FontFamily="Segoe UI" x:Name="ViewerBackButton"
                             AutomationProperties.Name="back to gallery"
+                            HorizontalAlignment="Left"
+                            SizeChanged="ViewerToolbar_SizeChanged"
                             Style="{StaticResource BaseButtonStyle}"
                             Height="32"
                             MinHeight="32"
@@ -842,15 +842,15 @@
                                    Style="{StaticResource ToolbarLabel}"/>
                     </Button>
 
-                    <Grid Grid.Column="1"
-                              ColumnSpacing="12"
+                    <Grid x:Name="ViewerMetadata"
+                          ColumnSpacing="12"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Background="{ThemeResource SurfaceElevatedBrush}"
+                        <Border x:Name="ViewerCategoryPill" Background="{ThemeResource SurfaceElevatedBrush}"
                                 BorderBrush="{ThemeResource HairlineBrush}"
                                 BorderThickness="1"
                                 CornerRadius="4"
@@ -861,6 +861,7 @@
                                        Text="desktop"
                                        Style="{StaticResource CenteredCaption}"
                                        FontWeight="Medium"
+                                       TextAlignment="Center"
                                        MaxWidth="200"
                                        TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TextPrimaryBrush}"/>
@@ -869,12 +870,15 @@
                                    Grid.Column="1"
                                    Text=""
                                    Style="{StaticResource CenteredCaption}"
+                                   ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                    TextTrimming="CharacterEllipsis"/>
                     </Grid>
 
-                    <StackPanel Grid.Column="2"
+                    <StackPanel x:Name="ViewerActions"
                                 Orientation="Horizontal"
                                 Spacing="8"
+                                HorizontalAlignment="Right"
+                                SizeChanged="ViewerToolbar_SizeChanged"
                                 VerticalAlignment="Center">
                         <Button FontFamily="Segoe UI" x:Name="ViewerEditButton"
                                 AutomationProperties.Name="edit"
@@ -930,17 +934,20 @@
                         <!-- Row A: Trim Range Slider -->
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="56"/>
+                                <ColumnDefinition Width="52"/>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="52"/>
+                                <ColumnDefinition Width="56"/>
                             </Grid.ColumnDefinitions>
 
                             <Button FontFamily="Segoe UI" x:Name="EditPlayPauseButton"
                                     AutomationProperties.Name="play pause trim preview"
                                     Style="{StaticResource BaseButtonStyle}"
                                     Width="32" Height="30"
+                                    MinHeight="30"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
                                     Padding="0"
                                     CornerRadius="4"
                                     Click="EditPlayPauseButton_Click">
@@ -959,15 +966,12 @@
                                 </Grid>
                             </Button>
 
-                            <TextBlock x:Name="TrimStartText"
-                                       Grid.Column="1"
-                                       Text="0:00.0"
-                                       Style="{StaticResource Mono}"
-                                       FontSize="12"
-                                       Foreground="{ThemeResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center"
-                                       MinWidth="46"
-                                       TextAlignment="Center"/>
+                            <Grid x:Name="TrimStartSlot" Grid.Column="1" Height="30" VerticalAlignment="Center">
+                                <TextBlock x:Name="TrimStartText"
+                                           Text="0:00.0"
+                                           Style="{StaticResource EditorValueLabel}"
+                                           Foreground="{ThemeResource TextPrimaryBrush}"/>
+                            </Grid>
 
                             <Grid x:Name="TrimTrackGrid"
                                   Grid.Column="2"
@@ -1026,17 +1030,14 @@
                                 </Border>
                             </Grid>
 
-                            <TextBlock x:Name="TrimEndText"
-                                       Grid.Column="3"
-                                       Text="0:00.0"
-                                       Style="{StaticResource Mono}"
-                                       FontSize="12"
-                                       Foreground="{ThemeResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center"
-                                       MinWidth="46"
-                                       TextAlignment="Center"/>
+                            <Grid x:Name="TrimEndSlot" Grid.Column="3" Height="30" VerticalAlignment="Center">
+                                <TextBlock x:Name="TrimEndText"
+                                           Text="0:00.0"
+                                           Style="{StaticResource EditorValueLabel}"
+                                           Foreground="{ThemeResource TextPrimaryBrush}"/>
+                            </Grid>
 
-                            <Border Grid.Column="4"
+                            <Border x:Name="TrimDurationPill" Grid.Column="4"
                                     Background="{ThemeResource SurfaceElevatedBrush}"
                                     BorderBrush="{ThemeResource HairlineBrush}"
                                     BorderThickness="1"
@@ -1117,7 +1118,7 @@
                                         Style="{StaticResource BaseButtonStyle}"
                                         Click="CropRatioButton_Click"/>
 
-                                <Border Background="{ThemeResource SurfaceElevatedBrush}"
+                                <Border x:Name="CropInfoPill" Background="{ThemeResource SurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource HairlineBrush}"
                                         BorderThickness="1"
                                         CornerRadius="4"
