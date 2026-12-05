@@ -362,7 +362,7 @@
                         <TextBlock Text="settings" Style="{StaticResource PageTitle}" AutomationProperties.HeadingLevel="Level1"/>
 
                         <!-- 1. REPLAY TARGET -->
-                        <StackPanel Spacing="10">
+                        <StackPanel Spacing="{StaticResource SpacingXS}">
                             <TextBlock Text="replay target" Style="{StaticResource SettingGroupHeader}" AutomationProperties.HeadingLevel="Level2"/>
                             <Border Style="{StaticResource SettingsCard}">
                                 <StackPanel>
@@ -506,8 +506,16 @@
                                     <local:SettingRow Label="microphone">
                                         <ComboBox FontFamily="Segoe UI" x:Name="MicCombo"
                                                   HorizontalAlignment="Stretch"
-                                                  CornerRadius="4"
-                                                  SelectionChanged="MicCombo_SelectionChanged"/>
+                                                  CornerRadius="{StaticResource ControlRadius}"
+                                                  AutomationProperties.Name="microphone"
+                                                  SelectionChanged="MicCombo_SelectionChanged">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"
+                                                               ToolTipService.ToolTip="{Binding}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </local:SettingRow>
 
                                     <Border Background="{ThemeResource CardSecondaryBrush}"
@@ -516,7 +524,7 @@
                                             CornerRadius="6"
                                             Padding="12,8"
                                             Margin="0,0,0,12">
-                                        <Grid ColumnSpacing="12">
+                                            <Grid ColumnSpacing="{StaticResource SpacingSM}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="108"/>
@@ -524,7 +532,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="MicStatusLabel"
                                                        Grid.Column="0"
-                                                       Text="detecting active microphone..."
+                                                       Text="checking microphone…"
                                                        Style="{StaticResource CenteredCaption}"
                                                        Foreground="{ThemeResource TextSecondaryBrush}"
                                                        TextTrimming="CharacterEllipsis"/>
@@ -550,7 +558,7 @@
                                                     MinHeight="28"
                                                     CornerRadius="4"
                                                     Padding="12,0"
-                                                    FontSize="12"
+                                                    FontSize="{StaticResource CaptionFontSize}"
                                                     Content="detect active"
                                                     Click="DetectMicButton_Click"
                                                     ToolTipService.ToolTip="scan active microphones and select speaking input or default"/>
@@ -662,7 +670,7 @@
                             <Border Style="{StaticResource SettingsCard}">
                                 <StackPanel>
                                     <TextBlock Text="save location"
-                                               FontSize="13.5"
+                                               FontSize="{StaticResource BodyFontSize}"
                                                Foreground="{ThemeResource TextPrimaryBrush}"
                                                Margin="0,12,0,8"/>
                                     <Grid ColumnSpacing="16" Margin="0,0,0,12">
@@ -1083,7 +1091,7 @@
                                 <TextBlock x:Name="TrimDurationText"
                                            Text="0.0s"
                                            Style="{StaticResource Mono}"
-                                           FontSize="11.5"
+                                           FontSize="{StaticResource CaptionFontSize}"
                                            VerticalAlignment="Center"
                                            Foreground="{ThemeResource TextSecondaryBrush}"/>
                             </Border>
@@ -1162,7 +1170,7 @@
                                     <TextBlock x:Name="CropInfoText"
                                                Text="—"
                                                Style="{StaticResource Mono}"
-                                               FontSize="11.5"
+                                               FontSize="{StaticResource CaptionFontSize}"
                                                VerticalAlignment="Center"
                                                Foreground="{ThemeResource TextSecondaryBrush}"/>
                                 </Border>

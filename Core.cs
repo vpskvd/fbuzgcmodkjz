@@ -183,12 +183,25 @@ public sealed class Settings
                         _ => "Auto"
                     };
                     loaded.CaptureBorder = false;
+                    if (string.IsNullOrWhiteSpace(loaded.Microphone) ||
+                        string.Equals(loaded.Microphone, "auto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        loaded.Microphone = ReplayEngine.GetDefaultMicrophoneName();
+                        if (loaded.Microphone.Length > 0)
+                            loaded.SaveFields(nameof(Microphone));
+                    }
                     return loaded;
                 }
             }
         }
         catch { }
-        return new Settings { DarkMode = WindowsTheme.IsSystemDarkMode() };
+        var defaults = new Settings
+        {
+            DarkMode = WindowsTheme.IsSystemDarkMode(),
+            Microphone = ReplayEngine.GetDefaultMicrophoneName()
+        };
+        if (defaults.Microphone.Length > 0) defaults.SaveFields(nameof(Microphone));
+        return defaults;
     }
 
     public void Save() => WriteSettings(JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
@@ -468,7 +481,6 @@ public sealed class RecorderEngine : IDisposable
     }
 
     public List<string> EnumerateMicrophones() => ReplayEngine.EnumerateMicrophones();
-    public string GetDefaultMicrophoneName() => ReplayEngine.GetDefaultMicrophoneName();
     public bool ProbeMicState(string? wanted, bool detectSignal, out string activeName, out int peakPct) =>
         ReplayEngine.ProbeMicState(wanted, detectSignal, out activeName, out peakPct);
 
@@ -546,7 +558,7 @@ public sealed class RecorderEngine : IDisposable
             captureAudio: captureAudio,
             preference: ResolveEncoder(_captureSettings.EncoderChoice),
             method: _specific ? CaptureMethod.Wgc : ResolveCaptureMethod(_captureSettings.CaptureMethod),
-            captureMic: _captureSettings.RecordMicrophone,
+            captureMic: _captureSettings.RecordMicrophone && !string.IsNullOrWhiteSpace(_captureSettings.Microphone),
             micDevice: _captureSettings.Microphone,
             targetWindow: window,
             captureOptions: (uint)((_captureSettings.CaptureClientArea ? 1 : 0) | (_captureSettings.CaptureCursor ? 2 : 0) | (!_specific && _captureSettings.CaptureRoundedCorners ? 8 : 0) | (_captureSettings.CaptureSecondaryWindows ? 16 : 0) | (_specific && !selectedAudio ? 64 : 0))

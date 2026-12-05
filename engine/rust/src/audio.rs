@@ -197,7 +197,16 @@ unsafe fn endpoint_peak_pct(device: &IMMDevice) -> i32 {
 
 pub fn mic_default_name() -> Option<String> {
     unsafe {
-        let _apartment = ComApartment::new().ok()?;
+        // Settings load on WinUI's STA. Balance the successful initialization
+        // without changing the apartment required by the audio workers.
+        let _apartment = match ComApartment::new() {
+            Ok(apartment) => apartment,
+            Err(error) if error.code() == RPC_E_CHANGED_MODE => {
+                CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()?;
+                ComApartment
+            }
+            Err(_) => return None,
+        };
         let enumerator = enumerator().ok()?;
         if let Some((_, name)) = default_capture_device(&enumerator) {
             return Some(name);
@@ -350,6 +359,7 @@ unsafe fn resolve_mic_device(name: Option<&str>) -> windows::core::Result<(IMMDe
                 }
             }
         }
+        return Err(Error::new(E_INVALIDARG, "Selected microphone is disconnected"));
     }
 
     if let Some((device, def_name)) = default_capture_device(&enum_dev) {

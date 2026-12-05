@@ -82,8 +82,6 @@ public partial class MainWindow : Window
 
     private List<string> _knownMics = new();
     private List<string> _micChoices = new();
-    private string _defaultMicName = "";
-    private bool _micMissing;
 
     private const double DefaultWindowWidthDips = 960;
     private const double DefaultWindowHeightDips = 720;
@@ -2124,41 +2122,27 @@ public partial class MainWindow : Window
         _ = Task.Run(() =>
         {
             List<string> mics;
-            string defaultMic;
             try
             {
                 mics = _engine.EnumerateMicrophones();
-                defaultMic = _engine.GetDefaultMicrophoneName();
             }
             catch { return; }
 
             _dq.TryEnqueue(() =>
             {
-                string prevDefault = _defaultMicName;
                 _knownMics = mics;
-                _defaultMicName = defaultMic;
                 _syncingMicCombo = true;
                 try
                 {
                     bool configuredMissing = !string.IsNullOrEmpty(_settings.Microphone) &&
                                              !mics.Contains(_settings.Microphone, StringComparer.OrdinalIgnoreCase);
-                    _micMissing = configuredMissing;
-
                     var choices = new List<string>();
                     var displayItems = new List<string>();
-
-                    string autoLabel = string.IsNullOrEmpty(defaultMic)
-                        ? "auto · windows default"
-                        : $"auto · {defaultMic.ToLowerInvariant()}";
-                    choices.Add("");
-                    displayItems.Add(autoLabel);
 
                     foreach (string m in mics)
                     {
                         choices.Add(m);
-                        bool isDef = !string.IsNullOrEmpty(defaultMic) &&
-                                     string.Equals(m, defaultMic, StringComparison.OrdinalIgnoreCase);
-                        displayItems.Add(isDef ? $"{m.ToLowerInvariant()} · default" : m.ToLowerInvariant());
+                        displayItems.Add(m.ToLowerInvariant());
                     }
 
                     if (configuredMissing)
@@ -2171,28 +2155,14 @@ public partial class MainWindow : Window
                     MicCombo.ItemsSource = displayItems;
                     MicCombo.IsEnabled = mics.Count > 0 || configuredMissing;
 
-                    if (string.IsNullOrEmpty(_settings.Microphone))
-                    {
-                        MicCombo.SelectedIndex = 0;
-                    }
-                    else
-                    {
-                        int idx = choices.FindIndex(1, c => string.Equals(c, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
-                        MicCombo.SelectedIndex = idx >= 0 ? idx : 0;
-                    }
+                    MicCombo.PlaceholderText = mics.Count > 0 ? "select a microphone" : "no microphones";
+                    MicCombo.SelectedIndex = choices.FindIndex(
+                        c => string.Equals(c, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
                 }
                 finally { _syncingMicCombo = false; }
 
                 UpdateMicLiveStatus();
 
-                // If auto mode is active and Windows default capture mic changed while recording, rebind cleanly
-                if (string.IsNullOrEmpty(_settings.Microphone) &&
-                    !string.IsNullOrEmpty(prevDefault) &&
-                    !string.Equals(prevDefault, defaultMic, StringComparison.OrdinalIgnoreCase) &&
-                    _engine.IsRunning && _settings.RecordMicrophone)
-                {
-                    _ = Task.Run(() => _engine.Restart(_tempDir, wipeSegments: false));
-                }
             });
         });
     }
@@ -2204,7 +2174,6 @@ public partial class MainWindow : Window
         if (idx < 0 || idx >= _micChoices.Count) return;
         string mic = _micChoices[idx];
         _settings.Microphone = mic;
-        _micMissing = !string.IsNullOrEmpty(mic) && !_knownMics.Contains(mic, StringComparer.OrdinalIgnoreCase);
         CheckDirty();
         UpdateMicLiveStatus();
     }
@@ -2227,21 +2196,31 @@ public partial class MainWindow : Window
             }
         }
 
+        string wanted = _settings.Microphone;
+        if (string.IsNullOrEmpty(wanted))
+        {
+            MicLevelBarScale.ScaleX = 0;
+            MicStatusLabel.Text = _knownMics.Count == 0 ? "no microphone detected" : "select a microphone";
+            MicStatusLabel.Foreground = GetThemedBrush("TextSecondaryBrush");
+            return;
+        }
+
         if (_micProbeInFlight) return;
         _micProbeInFlight = true;
-        string wanted = _settings.Microphone;
 
         _ = Task.Run(() =>
         {
             bool ok = false;
             string active = "";
             int peak = 0;
-            try { ok = _engine.ProbeMicState(string.IsNullOrEmpty(wanted) ? null : wanted, detectSignal: false, out active, out peak); }
+            try { ok = _engine.ProbeMicState(wanted, detectSignal: false, out active, out peak); }
             catch { }
 
             _dq.TryEnqueue(() =>
             {
                 _micProbeInFlight = false;
+                if (!string.Equals(wanted, _settings.Microphone, StringComparison.OrdinalIgnoreCase))
+                    return;
                 if (ok && !string.IsNullOrEmpty(active))
                 {
                     double target = Math.Clamp(peak, 0, 100) / 100.0;
@@ -2271,27 +2250,22 @@ public partial class MainWindow : Window
         MicStatusLabel.Text = "scanning active microphones...";
         try
         {
-            var (ok, detected, peak, mics, defMic) = await Task.Run(() =>
+            var (ok, detected, peak) = await Task.Run(() =>
             {
                 bool found = _engine.ProbeMicState(null, detectSignal: true, out string name, out int pct);
-                var list = _engine.EnumerateMicrophones();
-                string def = _engine.GetDefaultMicrophoneName();
-                return (found, name, pct, list, def);
+                return (found, name, pct);
             });
-
-            _knownMics = mics;
-            _defaultMicName = defMic;
 
             if (ok && !string.IsNullOrEmpty(detected))
             {
-                _settings.Microphone = string.Equals(detected, defMic, StringComparison.OrdinalIgnoreCase) ? "" : detected;
+                _settings.Microphone = detected;
                 RefreshMicrophonesInBackground();
                 CheckDirty();
                 double target = Math.Clamp(peak, 0, 100) / 100.0;
                 AnimateDouble(MicLevelBarScale, ScaleTransform.ScaleXProperty, target, 210);
                 MicStatusLabel.Text = peak >= 4
                     ? $"signal detected · {detected.ToLowerInvariant()}"
-                    : $"active default · {detected.ToLowerInvariant()}";
+                    : $"selected · {detected.ToLowerInvariant()}";
                 MicStatusLabel.Foreground = GetThemedBrush("SuccessBrush");
             }
             else
@@ -2632,12 +2606,13 @@ public partial class MainWindow : Window
 
     private async void ManageGamesButton_Click(object sender, RoutedEventArgs e)
     {
-        var container = new StackPanel { Spacing = 12, MinWidth = 420 };
-        var listPanel = new StackPanel { Spacing = 6 };
+        var container = new StackPanel { Spacing = 12 };
+        var listPanel = new StackPanel { Spacing = 8 };
+        var rulesScroll = new ScrollViewer { MaxHeight = 180, Content = listPanel };
         var emptyHint = new TextBlock
         {
             Text = "no custom rules. the built-in catalog recognizes supported games automatically.",
-            FontSize = 12.5,
+            FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
             Foreground = GetThemedBrush("TextSecondaryBrush")
         };
@@ -2645,23 +2620,38 @@ public partial class MainWindow : Window
         void RebuildList()
         {
             listPanel.Children.Clear();
-            emptyHint.Visibility = _settings.SpecificWindows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool empty = _settings.SpecificWindows.Count == 0;
+            emptyHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            rulesScroll.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
             foreach (var rule in _settings.SpecificWindows)
             {
                 var row = new Grid { ColumnSpacing = 8 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var text = new StackPanel { Spacing = 1 };
-                text.Children.Add(new TextBlock { Text = rule.Name.ToLowerInvariant(), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                text.Children.Add(new TextBlock { Text = rule.Description, FontSize = 11.5, Foreground = GetThemedBrush("TextSecondaryBrush") });
+                var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock
+                {
+                    Text = rule.Name.ToLowerInvariant(),
+                    FontSize = 13,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                text.Children.Add(new TextBlock
+                {
+                    Text = rule.Description,
+                    FontSize = 12,
+                    Foreground = GetThemedBrush("TextSecondaryBrush"),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
                 row.Children.Add(text);
 
                 var removeBtn = new Button
                 {
                     Content = "remove",
                     Height = 28,
-                    Padding = new Thickness(10, 0, 10, 0),
+                    Padding = new Thickness(12, 0, 12, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
                     CornerRadius = new CornerRadius(6),
                     FontSize = 12
                 };
@@ -2689,9 +2679,18 @@ public partial class MainWindow : Window
         RebuildList();
 
         var nameBox = new TextBox { FontFamily = new FontFamily("Segoe UI"), PlaceholderText = "game name (e.g. minecraft)" };
-        var exeBox = new TextBox { PlaceholderText = "executable (e.g. javaw.exe)" };
-        var kwBox = new TextBox { PlaceholderText = "title keyword (optional)" };
-        var errText = new TextBlock { FontSize = 12, Foreground = GetThemedBrush("ErrorBrush"), TextWrapping = TextWrapping.Wrap };
+        var exeBox = new TextBox { FontFamily = nameBox.FontFamily, PlaceholderText = "executable (e.g. javaw.exe)" };
+        var kwBox = new TextBox { FontFamily = nameBox.FontFamily, PlaceholderText = "title keyword (optional)" };
+        var errText = new TextBlock
+        {
+            FontSize = 12, Foreground = GetThemedBrush("ErrorBrush"),
+            TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed
+        };
+        void SetRuleError(string text)
+        {
+            errText.Text = text;
+            errText.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         var browseBtn = new Button { Content = "browse .exe...", CornerRadius = new CornerRadius(6) };
         browseBtn.Click += async (_, _) =>
@@ -2709,7 +2708,7 @@ public partial class MainWindow : Window
                         nameBox.Text = Path.GetFileNameWithoutExtension(file.Name);
                 }
             }
-            catch (Exception ex) { errText.Text = ex.Message; }
+            catch (Exception ex) { SetRuleError(ex.Message); }
         };
 
         var addBtn = new Button
@@ -2724,21 +2723,22 @@ public partial class MainWindow : Window
             string exe = exeBox.Text.Trim();
             if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || exe.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                errText.Text = "enter a valid executable name ending in .exe";
+                SetRuleError("enter a valid executable name ending in .exe");
                 return;
             }
             string kw = kwBox.Text.Trim();
             string nm = string.IsNullOrWhiteSpace(nameBox.Text) ? Path.GetFileNameWithoutExtension(exe) : nameBox.Text.Trim();
             if (_settings.SpecificWindows.Any(r => r.Executable.Equals(exe, StringComparison.OrdinalIgnoreCase) && r.Keyword.Equals(kw, StringComparison.OrdinalIgnoreCase)))
             {
-                errText.Text = "this executable and keyword rule already exists.";
+                SetRuleError("this executable and keyword rule already exists.");
                 return;
             }
             _settings.SpecificWindows = [.. _settings.SpecificWindows, new GameRule(nm, exe, kw)];
             _settings.SaveFields(nameof(Settings.SpecificWindows));
             _engine.ReloadGameRules();
             UpdateGamesSummary();
-            nameBox.Text = exeBox.Text = kwBox.Text = errText.Text = "";
+            nameBox.Text = exeBox.Text = kwBox.Text = "";
+            SetRuleError("");
             RebuildList();
         };
 
@@ -2753,7 +2753,7 @@ public partial class MainWindow : Window
         addGrid.Children.Add(errText);
 
         container.Children.Add(emptyHint);
-        container.Children.Add(new ScrollViewer { MaxHeight = 180, Content = listPanel });
+        container.Children.Add(rulesScroll);
         container.Children.Add(addGrid);
 
         await new ContentDialog
@@ -2878,7 +2878,7 @@ public partial class MainWindow : Window
             AudioAppsListPanel.Children.Add(new TextBlock
             {
                 Text = "no running audio apps. add an executable below.",
-                FontSize = 11.5,
+                FontSize = 12,
                 Foreground = (Brush)Application.Current.Resources["TextSecondaryBrush"]
             });
             return;
@@ -2918,7 +2918,7 @@ public partial class MainWindow : Window
                 var activeBadge = new TextBlock
                 {
                     Text = "active",
-                    FontSize = 11,
+                    FontSize = 12,
                     VerticalAlignment = VerticalAlignment.Center,
                     Foreground = (Brush)Application.Current.Resources["SuccessBrush"]
                 };
@@ -3276,6 +3276,7 @@ public partial class MainWindow : Window
         PendingSaveButton.IsTabStop = PendingDiscardButton.IsTabStop = _dirty;
         if (_dirty)
         {
+            SettingsPage.Margin = new Thickness(0, 0, 0, 64);
             bool wasVisible = PendingChangesFlyout.Visibility == Visibility.Visible;
             PendingChangesFlyout.Visibility = Visibility.Visible;
             AnimateDouble(PendingChangesFlyout, UIElement.OpacityProperty, 1, 285, from: wasVisible ? null : 0);
@@ -3284,7 +3285,11 @@ public partial class MainWindow : Window
         {
             AnimateDouble(PendingChangesFlyout, UIElement.OpacityProperty, 0, 235, completed: () =>
             {
-                if (!_dirty) PendingChangesFlyout.Visibility = Visibility.Collapsed;
+                if (!_dirty)
+                {
+                    PendingChangesFlyout.Visibility = Visibility.Collapsed;
+                    SettingsPage.Margin = new Thickness(0);
+                }
             });
         }
     }
@@ -3327,10 +3332,8 @@ public partial class MainWindow : Window
         {
             if (_micChoices.Count > 0)
             {
-                int idx = string.IsNullOrEmpty(_settings.Microphone)
-                    ? 0
-                    : _micChoices.FindIndex(1, m => string.Equals(m, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
-                MicCombo.SelectedIndex = idx >= 0 ? idx : 0;
+                MicCombo.SelectedIndex = _micChoices.FindIndex(
+                    m => string.Equals(m, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
             }
             InitAudioToggles();
             InitDurationSegments();

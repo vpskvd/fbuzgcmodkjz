@@ -740,10 +740,14 @@ impl CfrClock {
             return false;
         };
         let interval = SECOND_100NS / self.fps;
-        let grace = (interval / 4).min(40_000);
+        let grace = (interval / 2).min(80_000);
         // Allow a slightly late source frame to arrive without changing the
         // output timestamp. A static or stalled source keeps its normal pace.
         (due..due + grace).contains(&now) && due.saturating_sub(latest) < 2 * interval
+    }
+
+    fn retry_slot(&mut self) {
+        self.next_slot -= 1;
     }
 
     fn poll(&mut self, first_frame_pts: Option<i64>, now_pts: Option<i64>) -> Option<i64> {
@@ -824,21 +828,36 @@ fn gpu_loop(
             }
             out.clear();
             let start = Instant::now();
+            let previous_input = enc.last_input_pts();
             let result = enc.encode_latest_at(pts, &mut out);
             shared.t_convert_ns.fetch_add(enc.take_convert_ns(), Ordering::Relaxed);
+            // Pumping can deliver older completed frames even if this input
+            // could not be submitted. Keep those frames in timestamp order.
+            for encoded in out.drain(..) {
+                push_encoded(shared, encoded);
+            }
             match result {
                 Ok(Some(_)) => {
                     fails = 0;
+                    if previous_input == enc.last_input_pts() {
+                        shared.n_frame_same.fetch_add(1, Ordering::Relaxed);
+                    }
                     shared.n_encode_calls.fetch_add(1, Ordering::Relaxed);
                     shared
                         .t_encode_ns
                         .fetch_add(start.elapsed().as_nanos() as i64, Ordering::Relaxed);
                 }
                 Ok(None) => {
+                    clock.retry_slot();
                     std::thread::sleep(Duration::from_millis(2));
                 }
                 Err(hr) => {
                     if hr == -102 || hr == -104 {
+                        clock.retry_slot();
+                        fails += 1;
+                        if fails >= 16 {
+                            return GpuExit::Fallback(hr);
+                        }
                         std::thread::sleep(Duration::from_millis(4));
                         continue;
                     }
@@ -848,9 +867,6 @@ fn gpu_loop(
                         return GpuExit::Fallback(hr);
                     }
                 }
-            }
-            for encoded in out.drain(..) {
-                push_encoded(shared, encoded);
             }
             continue;
         }
@@ -889,6 +905,7 @@ fn cpu_loop(shared: &Arc<SharedState>, enc: &mut encoder::VideoEncoder) {
     let mut last_frame: Option<RawFrame> = None;
     let fps = shared.fps.load(Ordering::Relaxed).max(1) as i64;
     let mut clock = CfrClock::new(fps);
+    let mut last_input_pts = None;
     while shared.running.load(Ordering::Acquire) {
         if shared.is_paused.load(Ordering::Acquire) {
             std::thread::sleep(Duration::from_millis(50));
@@ -929,6 +946,11 @@ fn cpu_loop(shared: &Arc<SharedState>, enc: &mut encoder::VideoEncoder) {
 
         let first_pts = last_frame.as_ref().map(|f| f.pts100ns);
         let now_pts = shared.capture_time(qpc100ns());
+        if let (Some(now), Some(latest)) = (now_pts, first_pts) {
+            if last_input_pts == Some(latest) && clock.wait_for_fresh_frame(now, latest) {
+                continue;
+            }
+        }
         let Some(pts) = clock.poll(first_pts, now_pts) else {
             continue;
         };
@@ -962,6 +984,11 @@ fn cpu_loop(shared: &Arc<SharedState>, enc: &mut encoder::VideoEncoder) {
             .store(enc.kind() as i32, Ordering::Relaxed);
         if result.is_err() {
             shared.frames_dropped.fetch_add(1, Ordering::Relaxed);
+        } else {
+            if last_input_pts == Some(frame.pts100ns) {
+                shared.n_frame_same.fetch_add(1, Ordering::Relaxed);
+            }
+            last_input_pts = Some(frame.pts100ns);
         }
         for encoded in out.drain(..) {
             push_encoded(shared, encoded);
@@ -2137,9 +2164,22 @@ mod pause_tests {
         let mut clock = CfrClock::new(60);
         assert_eq!(clock.poll(Some(0), Some(0)), Some(0));
         assert!(clock.wait_for_fresh_frame(166_666, 0));
-        assert!(!clock.wait_for_fresh_frame(206_666, 0));
+        assert!(clock.wait_for_fresh_frame(206_666, 0));
+        assert!(!clock.wait_for_fresh_frame(246_666, 0));
         assert_eq!(clock.poll(Some(190_000), Some(190_000)), Some(166_666));
         assert!(!clock.wait_for_fresh_frame(333_333, 0));
+    }
+
+    #[test]
+    fn cfr_clock_retries_a_slot_after_temporary_backpressure() {
+        let mut clock = CfrClock::new(60);
+        assert_eq!(clock.poll(Some(0), Some(0)), Some(0));
+        clock.retry_slot();
+        assert_eq!(clock.poll(Some(0), Some(35_000)), Some(0));
+        assert_eq!(clock.poll(Some(166_666), Some(166_666)), Some(166_666));
+        clock.retry_slot();
+        assert_eq!(clock.poll(Some(190_000), Some(190_000)), Some(166_666));
+        assert_eq!(clock.poll(Some(333_333), Some(333_333)), Some(333_333));
     }
 
     #[test]

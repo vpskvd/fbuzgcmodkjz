@@ -1,4 +1,5 @@
 use std::time::Instant;
+use windows::Win32::Graphics::Direct3D11::D3D11_BOX;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EncoderPref {
@@ -448,7 +449,9 @@ mod mf {
             let codec = transform.cast::<ICodecAPI>().ok();
             if let Some(c) = &codec {
                 codec_u32(c, &CODECAPI_AVLowLatencyMode, low_latency);
-                codec_u32(c, &CODECAPI_AVEncCommonQualityVsSpeed, 33);
+                let quality = if flavour == super::MfFlavour::Hardware { 50 } else { 33 };
+                codec_u32(c, &CODECAPI_AVEncCommonQualityVsSpeed, quality);
+                let _ = c.SetValue(&CODECAPI_AVEncH264CABACEnable, &VARIANT::from(true));
                 codec_u32(c, &CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_UnconstrainedVBR.0 as u32);
                 codec_u32(c, &CODECAPI_AVEncCommonMeanBitRate, bps);
                 codec_u32(c, &CODECAPI_AVEncMPVGOPSize, gop_frames);
@@ -847,12 +850,22 @@ impl GpuInput {
         gpu::create_input(device, context, w, h)
     }
 
-    pub fn submit(&self, frame: &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D, pts: i64) {
+    pub fn submit(
+        &self,
+        frame: &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D,
+        pts: i64,
+        patch: Option<BgraPatch<'_>>,
+    ) {
         let mut stamp = self.stamp.lock().unwrap_or_else(|e| e.into_inner());
-        gpu::submit(self, frame);
+        gpu::submit(self, frame, patch);
         stamp.0 = stamp.0.wrapping_add(1);
         stamp.1 = pts;
     }
+}
+
+pub struct BgraPatch<'a> {
+    pub bounds: D3D11_BOX,
+    pub pixels: &'a [u8],
 }
 
 pub struct GpuEncoder {
@@ -1135,10 +1148,20 @@ mod gpu {
         }
     }
 
-    pub fn submit(g: &GpuInput, frame: &ID3D11Texture2D) {
+    pub fn submit(g: &GpuInput, frame: &ID3D11Texture2D, patch: Option<super::BgraPatch<'_>>) {
         unsafe {
             g.mt.Enter();
             g.context.CopyResource(&g.latest, frame);
+            if let Some(patch) = patch {
+                g.context.UpdateSubresource(
+                    &g.latest,
+                    0,
+                    Some(&patch.bounds),
+                    patch.pixels.as_ptr().cast(),
+                    (patch.bounds.right - patch.bounds.left) * 4,
+                    0,
+                );
+            }
             g.mt.Leave();
         }
     }
@@ -2385,7 +2408,8 @@ mod native_regression_tests {
             device
                 .CreateTexture2D(&desc, Some(&initial), Some(&mut texture))
                 .unwrap();
-            input.submit(&texture.unwrap(), 123);
+            let texture = texture.unwrap();
+            input.submit(&texture, 123, None);
             for improved in [false, true] {
                 let converter = gpu::Converter::create(&input, 32, 24, improved).unwrap();
                 converter.run(0).unwrap();
@@ -2414,6 +2438,30 @@ mod native_regression_tests {
                 assert!((y as i32 - 81).abs() <= 3, "Y={y}, improved={improved}");
                 assert!((u as i32 - 90).abs() <= 3, "U={u}, improved={improved}");
                 assert!((v as i32 - 240).abs() <= 3, "V={v}, improved={improved}");
+            }
+            let mut staging = None;
+            let mut mapped = Vec::new();
+            let bounds = D3D11_BOX { left: 3, top: 5, right: 6, bottom: 7, front: 0, back: 1 };
+            let dimensions = crate::capture::read_texture_region(
+                &device, &context, &texture, Some(&bounds), &mut staging, &mut mapped,
+            ).unwrap();
+            assert_eq!(dimensions, (3, 2));
+            assert_eq!(mapped, [0, 0, 255, 255].repeat(6));
+            mapped.copy_from_slice(&[255, 0, 0, 255].repeat(6));
+            input.submit(&texture, 124, Some(BgraPatch { bounds, pixels: &mapped }));
+            crate::capture::read_texture(
+                &device, &context, &input.latest, &mut staging, &mut mapped,
+            ).unwrap();
+            for y in 4..8 {
+                for x in 2..7 {
+                    let pos = (y * 64 + x) * 4;
+                    let expected = if (3..6).contains(&x) && (5..7).contains(&y) {
+                        [255, 0, 0, 255]
+                    } else {
+                        [0, 0, 255, 255]
+                    };
+                    assert_eq!(&mapped[pos..pos + 4], &expected, "pixel {x},{y}");
+                }
             }
         }
     }

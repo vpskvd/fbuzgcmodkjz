@@ -8,67 +8,45 @@
     <!-- ================================================================== -->
     <!-- TYPOGRAPHY HIERARCHY (Segoe UI, clean weight 400-600)      -->
     <!-- ================================================================== -->
-    <Style TargetType="TextBlock">
+    <Style x:Key="AppText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI"/>
     </Style>
+    <Style TargetType="TextBlock" BasedOn="{StaticResource AppText}"/>
 
-    <Style x:Key="PageTitle" TargetType="TextBlock">
+    <Style x:Key="PageTitle" TargetType="TextBlock" BasedOn="{StaticResource AppText}">
         <Setter Property="FontSize" Value="22"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}"/>
     </Style>
 
-    <Style x:Key="DisplayTitle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontSize" Value="22"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}"/>
-    </Style>
+    <Style x:Key="DisplayTitle" TargetType="TextBlock" BasedOn="{StaticResource PageTitle}"/>
 
-    <Style x:Key="SectionTitle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
+    <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource AppText}">
         <Setter Property="FontSize" Value="16"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}"/>
     </Style>
 
-    <Style x:Key="SettingGroupHeader" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontSize" Value="16"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}"/>
-    </Style>
+    <Style x:Key="SettingGroupHeader" TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}"/>
 
-    <Style x:Key="Mono" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontSize" Value="12"/>
+    <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource AppText}">
+        <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}"/>
         <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
         <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}"/>
     </Style>
 
-    <Style x:Key="Caption" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
-        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}"/>
-    </Style>
+    <Style x:Key="Mono" TargetType="TextBlock" BasedOn="{StaticResource Caption}"/>
 
-    <Style x:Key="CenteredLabel" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="RenderTransform">
-            <Setter.Value>
-                <TranslateTransform Y="-1"/>
-            </Setter.Value>
-        </Setter>
+    <Style x:Key="CenteredLabel" TargetType="TextBlock" BasedOn="{StaticResource AppText}">
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
     <Style x:Key="ToolbarLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}"/>
     </Style>
 
     <Style x:Key="CenteredCaption" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}"/>
         <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
         <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}"/>
     </Style>
@@ -573,7 +551,7 @@
         <Setter Property="BorderBrush" Value="{ThemeResource SurfaceBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="10"/>
-        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}"/>
     </Style>
 
     <Style TargetType="local:SettingRow">

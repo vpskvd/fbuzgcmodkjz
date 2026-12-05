@@ -1,5 +1,6 @@
 use crate::{
     capture::{CapError, FramePublisher, Monitor},
+    encoder::BgraPatch,
     qpc100ns, SharedState,
 };
 use std::sync::{
@@ -12,6 +13,13 @@ use windows::{
     Win32::Graphics::{Direct3D11::*, Dxgi::*},
 };
 const RETRY_DELAY: Duration = Duration::from_millis(100);
+
+fn cursor_update_due(last_present: i64, mouse_time: i64, fps: i32) -> bool {
+    // Let a moving desktop carry the current cursor. Pointer-only wakeups can
+    // be much more frequent than presents and would use the same capture slots.
+    mouse_time > 0 && mouse_time.saturating_sub(last_present) >= 20_000_000 / i64::from(fps.max(1))
+}
+
 pub struct DxgiSession {
     stop: Arc<AtomicBool>,
     handle: Option<std::thread::JoinHandle<()>>,
@@ -122,8 +130,9 @@ fn run(
         let mut desktop = Vec::new();
         let mut desktop_size = (0, 0);
         let mut desktop_changed = false;
-        let mut has_desktop = false;
+        let mut last_present = 0;
         let mut composition: Option<ID3D11Texture2D> = None;
+        let mut cursor_patch = CursorPatch::default();
         let encoding = if shared.gpu_mode.load(Ordering::Acquire) == 1 {
             unsafe { crate::capture::create_device(None) }
                 .ok()
@@ -196,19 +205,21 @@ fn run(
             if cursor {
                 pointer.update(&dup, &info);
             }
-            let tick = if cursor {
-                info.LastPresentTime.max(info.LastMouseUpdateTime)
-            } else {
-                info.LastPresentTime
-            };
-            if info.LastPresentTime != 0 {
-                has_desktop = true;
+            let present = crate::qpc_ticks_to_100ns(info.LastPresentTime);
+            let mouse = crate::qpc_ticks_to_100ns(info.LastMouseUpdateTime);
+            let source_time = if present > 0 {
+                last_present = present;
                 desktop_changed = true;
-            }
-            if tick <= 0 || !has_desktop {
+                present
+            } else if cursor
+                && last_present > 0
+                && cursor_update_due(last_present, mouse, shared.fps.load(Ordering::Relaxed))
+            {
+                mouse
+            } else {
                 continue;
-            }
-            let Some(pts) = publisher.accept(crate::qpc_ticks_to_100ns(tick)) else {
+            };
+            let Some(pts) = publisher.accept(source_time) else {
                 continue;
             };
             let source = match resource.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
@@ -220,9 +231,28 @@ fn run(
             let mut desc = D3D11_TEXTURE2D_DESC::default();
             unsafe { source.GetDesc(&mut desc) };
             let (w, h) = (desc.Width, desc.Height);
-            if shared_device && !draw_cursor && publisher.submit_gpu(&source, w, h, pts) {
+            if shared_device && shared.gpu_mode.load(Ordering::Acquire) == 1 {
+                let region = if draw_cursor { pointer.bounds(w, h) } else { None };
+                let patch = match region {
+                    Some(region) => {
+                        let started = std::time::Instant::now();
+                        let patch = unsafe {
+                            cursor_patch.read(&device, &context, &source, &mut pointer, region)
+                        };
+                        shared.t_capture_ns.fetch_add(
+                            started.elapsed().as_nanos() as i64, Ordering::Relaxed,
+                        );
+                        patch.map(Some)
+                    }
+                    None => Ok(None),
+                };
+                let submitted = patch.is_ok_and(|patch| {
+                    publisher.submit_gpu(&source, w, h, pts, patch)
+                });
                 // Submit the copy while the duplication frame still owns the source.
-                continue;
+                if submitted {
+                    continue;
+                }
             }
 
             let started = std::time::Instant::now();
@@ -271,7 +301,7 @@ fn run(
                         }
                         let texture = composition.as_ref().unwrap();
                         encode_context.UpdateSubresource(texture, 0, None, bgra.as_ptr() as _, w * 4, 0);
-                        Ok(publisher.submit_gpu(texture, w, h, pts))
+                        Ok(publisher.submit_gpu(texture, w, h, pts, None))
                     })()
                 };
                 shared.t_buf_ns.fetch_add(uploaded.elapsed().as_nanos() as i64, Ordering::Relaxed);
@@ -301,6 +331,29 @@ pub fn probe_available() -> bool {
 }
 
 #[derive(Default)]
+struct CursorPatch {
+    staging: Option<ID3D11Texture2D>,
+    pixels: Vec<u8>,
+}
+
+impl CursorPatch {
+    unsafe fn read(
+        &mut self,
+        device: &ID3D11Device,
+        context: &ID3D11DeviceContext,
+        source: &ID3D11Texture2D,
+        pointer: &mut PointerShape,
+        region: D3D11_BOX,
+    ) -> windows::core::Result<BgraPatch<'_>> {
+        let (w, h) = crate::capture::read_texture_region(
+            device, context, source, Some(&region), &mut self.staging, &mut self.pixels,
+        )?;
+        pointer.draw_patch(&mut self.pixels, w, h, &region);
+        Ok(BgraPatch { bounds: region, pixels: &self.pixels })
+    }
+}
+
+#[derive(Default)]
 struct PointerShape {
     buf: Vec<u8>,
     len: usize,
@@ -313,6 +366,33 @@ struct PointerShape {
 }
 
 impl PointerShape {
+    fn bounds(&self, width: u32, height: u32) -> Option<D3D11_BOX> {
+        let shape = self.shape?;
+        let shape_h = if shape.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME.0 as u32 {
+            shape.Height / 2
+        } else {
+            shape.Height
+        };
+        let (x, y) = (i64::from(self.at.0), i64::from(self.at.1));
+        let clip = |edge: i64, limit: u32| edge.clamp(0, i64::from(limit)) as u32;
+        let region = D3D11_BOX {
+            left: clip(x, width),
+            top: clip(y, height),
+            right: clip(x + i64::from(shape.Width), width),
+            bottom: clip(y + i64::from(shape_h), height),
+            front: 0,
+            back: 1,
+        };
+        (region.left < region.right && region.top < region.bottom).then_some(region)
+    }
+
+    fn draw_patch(&mut self, pixels: &mut [u8], w: u32, h: u32, region: &D3D11_BOX) {
+        let original = self.at;
+        self.at = (original.0 - region.left as i32, original.1 - region.top as i32);
+        self.draw(pixels, w, h);
+        self.at = original;
+    }
+
     fn update(
         &mut self,
         duplication: &IDXGIOutputDuplication,
@@ -700,6 +780,45 @@ mod tests {
                 assert!(
                     c == [7, 8, 9, 255] || c == [1, 1, 1, 255],
                     "bad pixel {c:?} at {at:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cursor_only_updates_leave_capture_slots_for_recent_desktop_presents() {
+        assert!(!cursor_update_due(1_000_000, 1_166_667, 60));
+        assert!(cursor_update_due(1_000_000, 1_333_334, 60));
+        assert!(!cursor_update_due(1_000_000, 0, 60));
+        assert!(!cursor_update_due(1_000_000, 999_999, 60));
+    }
+
+    #[test]
+    fn cursor_patch_matches_full_frame_blending_at_the_display_edges() {
+        let info = shape_info(
+            DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR.0 as u32, 4, 4, 16, (0, 0),
+        );
+        for at in [(2, 1), (-2, -1), (6, 7)] {
+            let mut pointer = ptr(Some(info), at);
+            pointer.buf = vec![0; 64];
+            pointer.len = pointer.buf.len();
+            color_shape(4, 4, &mut pointer.buf, |x, y| [7 + x as u8, 8 + y as u8, 9, 128]);
+            let region = pointer.bounds(8, 8).unwrap();
+            let w = region.right - region.left;
+            let h = region.bottom - region.top;
+            let mut whole = flat(8, 8, 40, 50, 60);
+            let mut patch = flat(w, h, 40, 50, 60);
+            pointer.draw(&mut whole, 8, 8);
+            assert_ne!(whole, flat(8, 8, 40, 50, 60));
+            pointer.draw_patch(&mut patch, w, h, &region);
+            assert_eq!(pointer.at, at);
+            for y in 0..h as usize {
+                let full_start = ((region.top as usize + y) * 8 + region.left as usize) * 4;
+                let patch_start = y * w as usize * 4;
+                let row = w as usize * 4;
+                assert_eq!(
+                    &whole[full_start..full_start + row],
+                    &patch[patch_start..patch_start + row]
                 );
             }
         }

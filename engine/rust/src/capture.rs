@@ -1,4 +1,4 @@
-use crate::{encoder::GpuInput, qpc100ns, RawFrame, SharedState};
+use crate::{encoder::{BgraPatch, GpuInput}, qpc100ns, RawFrame, SharedState};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc, Mutex,
@@ -190,8 +190,23 @@ pub unsafe fn read_texture(
     staging: &mut Option<ID3D11Texture2D>,
     out: &mut Vec<u8>,
 ) -> windows::core::Result<(u32, u32)> {
+    read_texture_region(device, context, texture, None, staging, out)
+}
+
+pub unsafe fn read_texture_region(
+    device: &ID3D11Device,
+    context: &ID3D11DeviceContext,
+    texture: &ID3D11Texture2D,
+    region: Option<&D3D11_BOX>,
+    staging: &mut Option<ID3D11Texture2D>,
+    out: &mut Vec<u8>,
+) -> windows::core::Result<(u32, u32)> {
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     texture.GetDesc(&mut desc);
+    if let Some(region) = region {
+        desc.Width = region.right - region.left;
+        desc.Height = region.bottom - region.top;
+    }
     let stale = staging.as_ref().is_none_or(|t| {
         let mut d = D3D11_TEXTURE2D_DESC::default();
         t.GetDesc(&mut d);
@@ -207,7 +222,11 @@ pub unsafe fn read_texture(
     let staging = staging
         .as_ref()
         .ok_or_else(|| Error::from_hresult(E_FAIL))?;
-    context.CopyResource(staging, texture);
+    if let Some(region) = region {
+        context.CopySubresourceRegion(staging, 0, 0, 0, 0, texture, 0, Some(region));
+    } else {
+        context.CopyResource(staging, texture);
+    }
     let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
     context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
     let row = desc.Width as usize * 4;
@@ -351,7 +370,7 @@ impl FramePublisher {
         } else {
             texture.clone()
         };
-        if self.submit_gpu(&cropped, w, h, pts) {
+        if self.submit_gpu(&cropped, w, h, pts, None) {
             return Ok(());
         }
         let mut bgra = self.shared.take_bgra();
@@ -366,7 +385,14 @@ impl FramePublisher {
         Ok(())
     }
 
-    pub fn submit_gpu(&mut self, texture: &ID3D11Texture2D, w: u32, h: u32, pts: i64) -> bool {
+    pub fn submit_gpu(
+        &mut self,
+        texture: &ID3D11Texture2D,
+        w: u32,
+        h: u32,
+        pts: i64,
+        patch: Option<BgraPatch<'_>>,
+    ) -> bool {
         if self.shared.gpu_mode.load(Ordering::Acquire) != 1 {
             return false;
         }
@@ -381,7 +407,7 @@ impl FramePublisher {
             *self.shared.gpu.lock().unwrap_or_else(|e| e.into_inner()) = Some(input);
             self.shared.gpu_gen.fetch_add(1, Ordering::Release);
         }
-        self.gpu.as_ref().unwrap().submit(texture, pts);
+        self.gpu.as_ref().unwrap().submit(texture, pts, patch);
         self.shared.last_capture_pts.store(pts, Ordering::Release);
         self.shared.gpu_frames.fetch_add(1, Ordering::Release);
         self.shared.n_capture.fetch_add(1, Ordering::Relaxed);
