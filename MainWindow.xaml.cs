@@ -66,8 +66,6 @@ public partial class MainWindow : Window
     private TrayIcon? _trayIcon;
     private DispatcherTimer? _bufferHealthTimer;
     private DispatcherTimer? _micRefreshTimer;
-    private DispatcherTimer? _micMeterTimer;
-    private bool _micProbeInFlight;
     private DispatcherTimer? _deviceChangeDebounceTimer;
     private AudioDeviceWatcher? _audioWatcher;
     private Vector3 _navPillPosition;
@@ -80,7 +78,6 @@ public partial class MainWindow : Window
     private bool? _lastBufferHealthy;
     private readonly bool _startMinimized;
 
-    private List<string> _knownMics = new();
     private List<string> _micChoices = new();
 
     private const double DefaultWindowWidthDips = 960;
@@ -268,10 +265,6 @@ public partial class MainWindow : Window
         _micRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _micRefreshTimer.Tick += (_, _) => { if (!_isHidden) RefreshMicrophonesInBackground(); };
         if (!_startMinimized) _micRefreshTimer.Start();
-
-        _micMeterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
-        _micMeterTimer.Tick += (_, _) => { if (!_isHidden && IsSettingsActive) UpdateMicLiveStatus(); };
-        if (!_startMinimized) _micMeterTimer.Start();
 
         _deviceChangeDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _deviceChangeDebounceTimer.Tick += (_, _) =>
@@ -605,7 +598,7 @@ public partial class MainWindow : Window
         {
             if (_settingsControlsNeedSync) SyncRevertedSettingsControls();
             RefreshStartupToggleState();
-            UpdateMicLiveStatus();
+            RefreshMicrophonesInBackground();
             RefreshAudioAppsInBackground();
         }
 
@@ -682,6 +675,7 @@ public partial class MainWindow : Window
         }
         oldPage.Visibility = Visibility.Collapsed;
         newPage.Visibility = Visibility.Visible;
+        UpdateEditorToastInset();
         if (!fadeOnly && newPage is ScrollViewer scroll && scroll.VerticalOffset > 0)
             scroll.ChangeView(null, 0, null, disableAnimation: true);
 
@@ -722,7 +716,6 @@ public partial class MainWindow : Window
         _isHidden = true;
         UpdateHeroOrnament();
         _bufferHealthTimer?.Stop();
-        _micMeterTimer?.Stop();
         _micRefreshTimer?.Stop();
         _taskbarBadge?.SetTaskbarVisible(false);
         NotifyRunningInBackground();
@@ -862,7 +855,6 @@ public partial class MainWindow : Window
         UpdateHeroOrnament();
         _bufferHealthTimer?.Start();
         _micRefreshTimer?.Start();
-        _micMeterTimer?.Start();
         try { _appWindow.Show(); } catch { }
         ShowWindow(_hwnd, SwShow);
         if (_appWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Minimized)
@@ -1175,7 +1167,7 @@ public partial class MainWindow : Window
             var label = new TextBlock
             {
                 Text = f.Label,
-                Style = (Style)Application.Current.Resources["CenteredLabel"],
+                Style = (Style)Application.Current.Resources["ToolbarLabel"],
                 FontSize = 12,
                 FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium,
             };
@@ -1785,6 +1777,18 @@ public partial class MainWindow : Window
             ViewerEditText.Text = _isEditingVideo ? "done" : "edit";
         UpdateEditPlayPauseIcon();
         UpdateTrimTrackVisuals();
+        UpdateEditorToastInset();
+    }
+
+    private void EditorBar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateEditorToastInset();
+
+    private void UpdateEditorToastInset()
+    {
+        if (BottomToastStack is null || EditorBar is null) return;
+        double inset = _isEditingVideo && ReferenceEquals(_currentPage, ViewerPage)
+            ? EditorBar.ActualHeight + ViewerPage.Padding.Bottom
+            : 0;
+        BottomToastStack.Margin = new Thickness(0, 0, 0, inset);
     }
 
     private void SyncEditorStateToPlayer()
@@ -2130,7 +2134,6 @@ public partial class MainWindow : Window
 
             _dq.TryEnqueue(() =>
             {
-                _knownMics = mics;
                 _syncingMicCombo = true;
                 try
                 {
@@ -2161,8 +2164,6 @@ public partial class MainWindow : Window
                 }
                 finally { _syncingMicCombo = false; }
 
-                UpdateMicLiveStatus();
-
             });
         });
     }
@@ -2175,110 +2176,6 @@ public partial class MainWindow : Window
         string mic = _micChoices[idx];
         _settings.Microphone = mic;
         CheckDirty();
-        UpdateMicLiveStatus();
-    }
-
-    private void UpdateMicLiveStatus()
-    {
-        if (!IsSettingsActive || _isHidden)
-            return;
-
-        if (_engine.IsRunning && _settings.RecordMicrophone && !_dirty &&
-            _engine.TryGetMicStatus(out _, out _, out _, out long failHr, out _, out int micPeak, out string activeName))
-        {
-            if (failHr == 0 && !string.IsNullOrEmpty(activeName))
-            {
-                double target = Math.Clamp(micPeak, 0, 100) / 100.0;
-                AnimateDouble(MicLevelBarScale, ScaleTransform.ScaleXProperty, target, 210);
-                MicStatusLabel.Text = $"active · {activeName.ToLowerInvariant()}";
-                MicStatusLabel.Foreground = GetThemedBrush(micPeak >= 8 ? "AccentIndicatorBrush" : "SuccessBrush");
-                return;
-            }
-        }
-
-        string wanted = _settings.Microphone;
-        if (string.IsNullOrEmpty(wanted))
-        {
-            MicLevelBarScale.ScaleX = 0;
-            MicStatusLabel.Text = _knownMics.Count == 0 ? "no microphone detected" : "select a microphone";
-            MicStatusLabel.Foreground = GetThemedBrush("TextSecondaryBrush");
-            return;
-        }
-
-        if (_micProbeInFlight) return;
-        _micProbeInFlight = true;
-
-        _ = Task.Run(() =>
-        {
-            bool ok = false;
-            string active = "";
-            int peak = 0;
-            try { ok = _engine.ProbeMicState(wanted, detectSignal: false, out active, out peak); }
-            catch { }
-
-            _dq.TryEnqueue(() =>
-            {
-                _micProbeInFlight = false;
-                if (!string.Equals(wanted, _settings.Microphone, StringComparison.OrdinalIgnoreCase))
-                    return;
-                if (ok && !string.IsNullOrEmpty(active))
-                {
-                    double target = Math.Clamp(peak, 0, 100) / 100.0;
-                    AnimateDouble(MicLevelBarScale, ScaleTransform.ScaleXProperty, target, 210);
-                    MicStatusLabel.Text = $"active · {active.ToLowerInvariant()}";
-                    MicStatusLabel.Foreground = GetThemedBrush(peak >= 8 ? "AccentIndicatorBrush" : "SuccessBrush");
-                }
-                else if (_knownMics.Count == 0)
-                {
-                    MicLevelBarScale.ScaleX = 0;
-                    MicStatusLabel.Text = "no active microphone detected";
-                    MicStatusLabel.Foreground = GetThemedBrush("ErrorBrush");
-                }
-                else
-                {
-                    MicLevelBarScale.ScaleX = 0;
-                    MicStatusLabel.Text = "selected mic disconnected · click detect active";
-                    MicStatusLabel.Foreground = GetThemedBrush("ErrorBrush");
-                }
-            });
-        });
-    }
-
-    private async void DetectMicButton_Click(object sender, RoutedEventArgs e)
-    {
-        DetectMicButton.IsEnabled = false;
-        MicStatusLabel.Text = "scanning active microphones...";
-        try
-        {
-            var (ok, detected, peak) = await Task.Run(() =>
-            {
-                bool found = _engine.ProbeMicState(null, detectSignal: true, out string name, out int pct);
-                return (found, name, pct);
-            });
-
-            if (ok && !string.IsNullOrEmpty(detected))
-            {
-                _settings.Microphone = detected;
-                RefreshMicrophonesInBackground();
-                CheckDirty();
-                double target = Math.Clamp(peak, 0, 100) / 100.0;
-                AnimateDouble(MicLevelBarScale, ScaleTransform.ScaleXProperty, target, 210);
-                MicStatusLabel.Text = peak >= 4
-                    ? $"signal detected · {detected.ToLowerInvariant()}"
-                    : $"selected · {detected.ToLowerInvariant()}";
-                MicStatusLabel.Foreground = GetThemedBrush("SuccessBrush");
-            }
-            else
-            {
-                MicLevelBarScale.ScaleX = 0;
-                MicStatusLabel.Text = "no active microphone found";
-                MicStatusLabel.Foreground = GetThemedBrush("ErrorBrush");
-            }
-        }
-        finally
-        {
-            DetectMicButton.IsEnabled = true;
-        }
     }
 
     private void InitDurationSegments()
@@ -2594,6 +2491,7 @@ public partial class MainWindow : Window
             await new ContentDialog
             {
             FontFamily = new FontFamily("Segoe UI"),
+                RequestedTheme = RootGrid.ActualTheme,
                 Title = "game capture uses windows graphics capture",
                 Content = "dxgi captures an entire display. windows graphics capture can isolate a game window.",
                 CloseButtonText = "got it",
@@ -2759,6 +2657,7 @@ public partial class MainWindow : Window
         await new ContentDialog
         {
             FontFamily = new FontFamily("Segoe UI"),
+            RequestedTheme = RootGrid.ActualTheme,
             Title = "custom games",
             Content = container,
             CloseButtonText = "done",
@@ -3571,7 +3470,6 @@ public partial class MainWindow : Window
         UnregisterHotKey(_hwnd, HotkeyId);
         _bufferHealthTimer?.Stop();
         _micRefreshTimer?.Stop();
-        _micMeterTimer?.Stop();
         _deviceChangeDebounceTimer?.Stop();
         _audioWatcher?.Dispose();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;

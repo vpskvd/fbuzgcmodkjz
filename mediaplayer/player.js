@@ -38,7 +38,6 @@ const icExpand = document.getElementById("icExpand");
 const icCompress = document.getElementById("icCompress");
 const cropLayer = document.getElementById("cropLayer");
 const cropBox = document.getElementById("cropBox");
-const cropTag = document.getElementById("cropTag");
 
 function setPlaybackSpeed(rate) {
   v.defaultPlaybackRate = rate;
@@ -842,7 +841,6 @@ function renderCropBox(disp) {
   cropBox.style.top = (crop.y * sy) + "px";
   cropBox.style.width = (crop.w * sx) + "px";
   cropBox.style.height = (crop.h * sy) + "px";
-  cropTag.textContent = `${crop.w} × ${crop.h}`;
 }
 
 function postCrop() {

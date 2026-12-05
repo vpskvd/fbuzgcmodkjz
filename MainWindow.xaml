@@ -42,12 +42,12 @@
                                         <Border Width="64" Height="64" CornerRadius="8" VerticalAlignment="Center"
                                                 Background="{ThemeResource SurfaceElevatedBrush}" BorderThickness="1"
                                                 BorderBrush="{ThemeResource SurfaceBorderBrush}">
-                                            <local:MediaOrb x:Name="HeroOrnament" Width="46" Height="46"
+                                            <local:MediaOrb x:Name="HeroOrnament" Width="60" Height="60"
                                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
 
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                            <TextBlock Style="{StaticResource DisplayTitle}"
+                                            <TextBlock Style="{StaticResource DisplayTitle}" TextLineBounds="TrimToCapHeight"
                                                        TextTrimming="CharacterEllipsis" MaxLines="1"
                                                        AutomationProperties.HeadingLevel="Level1">
                                                 <Run Text="instant replay"/>
@@ -61,9 +61,10 @@
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Border Background="{ThemeResource KeycapBgBrush}" BorderBrush="{ThemeResource KeycapBorderBrush}"
-                                                        BorderThickness="1" CornerRadius="4" Padding="6,0" MinHeight="20"
+                                                        BorderThickness="1" CornerRadius="4" Padding="8,3" MinHeight="22"
                                                         VerticalAlignment="Center">
                                                     <TextBlock x:Name="HeroHotkeyText" Text="shift + s" Style="{StaticResource CenteredCaption}"
+                                                               TextLineBounds="Full"
                                                                Foreground="{ThemeResource TextPrimaryBrush}"/>
                                                 </Border>
                                                 <TextBlock x:Name="HeroSummaryText" Grid.Column="1" Text="60 fps · whole desktop"
@@ -88,7 +89,7 @@
                                             <Button FontFamily="Segoe UI" x:Name="StartReplayButton"
                                                     AutomationProperties.Name="start replay"
                                                     Style="{StaticResource AccentButtonStyle}"
-                                                    MinWidth="132"
+                                                    MinWidth="128"
                                                     Click="StartStopButton_Click">
                                                 <TextBlock x:Name="StartReplayText"
                                                            Text="start replay"
@@ -100,7 +101,7 @@
                                                     AutomationProperties.Name="stop"
                                                     Visibility="Collapsed"
                                                     Style="{StaticResource DangerButtonStyle}"
-                                                    MinWidth="120"
+                                                    MinWidth="128"
                                                     Click="StartStopButton_Click">
                                                 <TextBlock x:Name="StopReplayText"
                                                            Text="stop"
@@ -277,9 +278,9 @@
                                                        Text="{x:Bind DurationText, Mode=OneWay}"
                                                        Style="{StaticResource MediaBadgeLabel}"
                                                        HorizontalAlignment="Center"
-                                                       TextAlignment="Center"
-                                                       OpticalMarginAlignment="TrimSideBearings"
-                                                       RenderTransform="{x:Null}"/>
+                                                       TextLineBounds="Full"
+                                                       Margin="0,2,0,0"
+                                                       OpticalMarginAlignment="TrimSideBearings"/>
                                         </Border>
                                     </Grid>
 
@@ -517,53 +518,6 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </local:SettingRow>
-
-                                    <Border Background="{ThemeResource CardSecondaryBrush}"
-                                            BorderBrush="{ThemeResource HairlineBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="6"
-                                            Padding="12,8"
-                                            Margin="0,0,0,12">
-                                            <Grid ColumnSpacing="{StaticResource SpacingSM}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="108"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="MicStatusLabel"
-                                                       Grid.Column="0"
-                                                       Text="checking microphone…"
-                                                       Style="{StaticResource CenteredCaption}"
-                                                       Foreground="{ThemeResource TextSecondaryBrush}"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <Border Grid.Column="1"
-                                                    Height="3"
-                                                    CornerRadius="1.5"
-                                                    Background="{ThemeResource TrackBrush}"
-                                                    VerticalAlignment="Center">
-                                                <Border x:Name="MicLevelBarFill"
-                                                        Height="3"
-                                                        CornerRadius="1.5"
-                                                        Background="{ThemeResource AccentIndicatorBrush}"
-                                                        RenderTransformOrigin="0,0.5">
-                                                    <Border.RenderTransform>
-                                                        <ScaleTransform x:Name="MicLevelBarScale" ScaleX="0" ScaleY="1"/>
-                                                    </Border.RenderTransform>
-                                                </Border>
-                                            </Border>
-                                            <Button FontFamily="Segoe UI" x:Name="DetectMicButton"
-                                                    Grid.Column="2"
-                                                    Style="{StaticResource BaseButtonStyle}"
-                                                    Height="28"
-                                                    MinHeight="28"
-                                                    CornerRadius="4"
-                                                    Padding="12,0"
-                                                    FontSize="{StaticResource CaptionFontSize}"
-                                                    Content="detect active"
-                                                    Click="DetectMicButton_Click"
-                                                    ToolTipService.ToolTip="scan active microphones and select speaking input or default"/>
-                                        </Grid>
-                                    </Border>
 
                                     <Rectangle Height="1" Fill="{ThemeResource HairlineBrush}"/>
 
@@ -890,7 +844,7 @@
                     </Button>
 
                     <Grid Grid.Column="1"
-                          ColumnSpacing="10"
+                              ColumnSpacing="12"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
@@ -902,7 +856,7 @@
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 Height="28"
-                                Padding="8,0"
+                                Padding="10,4"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="ViewerCategoryText"
                                        Text="desktop"
@@ -965,6 +919,7 @@
                 <Border x:Name="EditorBar"
                         Grid.Row="2"
                         Visibility="Collapsed"
+                        SizeChanged="EditorBar_SizeChanged"
                         Margin="0,12,0,0"
                         Background="{ThemeResource SurfaceBrush}"
                         BorderBrush="{ThemeResource SurfaceBorderBrush}"
@@ -974,7 +929,7 @@
                     <StackPanel Spacing="12">
 
                         <!-- Row A: Trim Range Slider -->
-                        <Grid ColumnSpacing="10">
+                        <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -1024,14 +979,14 @@
                                   PointerMoved="TrimTrackGrid_PointerMoved"
                                   PointerReleased="TrimTrackGrid_PointerReleased"
                                   PointerCaptureLost="TrimTrackGrid_PointerReleased">
-                                <Border Height="6"
-                                        CornerRadius="3"
+                                <Border Height="8"
+                                        CornerRadius="4"
                                         Background="{ThemeResource TrackBrush}"
                                         VerticalAlignment="Center"
                                         IsHitTestVisible="False"/>
                                 <Border x:Name="TrimActiveFill"
-                                        Height="6"
-                                        CornerRadius="3"
+                                        Height="8"
+                                        CornerRadius="4"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center"
                                         Background="{ThemeResource AccentIndicatorBrush}"
@@ -1054,7 +1009,8 @@
                                         BorderBrush="{ThemeResource BgBrush}"
                                         BorderThickness="1.5"
                                         IsHitTestVisible="False">
-                                    <Border Width="2" Height="10" CornerRadius="1" Background="{ThemeResource BgBrush}"/>
+                                    <Border Width="2" Height="8" CornerRadius="1" Background="{ThemeResource BgBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <Border x:Name="TrimEndHandle"
                                         Width="12"
@@ -1066,7 +1022,8 @@
                                         BorderBrush="{ThemeResource BgBrush}"
                                         BorderThickness="1.5"
                                         IsHitTestVisible="False">
-                                    <Border Width="2" Height="10" CornerRadius="1" Background="{ThemeResource BgBrush}"/>
+                                    <Border Width="2" Height="8" CornerRadius="1" Background="{ThemeResource BgBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                             </Grid>
 
@@ -1090,10 +1047,8 @@
                                     VerticalAlignment="Center">
                                 <TextBlock x:Name="TrimDurationText"
                                            Text="0.0s"
-                                           Style="{StaticResource Mono}"
-                                           FontSize="{StaticResource CaptionFontSize}"
-                                           VerticalAlignment="Center"
-                                           Foreground="{ThemeResource TextSecondaryBrush}"/>
+                                           Style="{StaticResource CenteredCaption}"
+                                           TextAlignment="Center"/>
                             </Border>
                         </Grid>
 
@@ -1104,17 +1059,17 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <TextBlock Text="crop"
-                                           FontSize="12"
-                                           Foreground="{ThemeResource TextTertiaryBrush}"
-                                           VerticalAlignment="Center"/>
+                                           Style="{StaticResource CenteredCaption}"
+                                           Foreground="{ThemeResource TextTertiaryBrush}"/>
                                 <Button FontFamily="Segoe UI" x:Name="CropRatioFreeButton"
                                         Content="free"
                                         Tag="free"
                                         Height="28"
                                         MinHeight="28"
-                                        Padding="10,0"
+                                        Width="42"
+                                        Padding="8,0"
                                         CornerRadius="4"
                                         FontSize="12"
                                         Style="{StaticResource FilterActiveButtonStyle}"
@@ -1124,7 +1079,8 @@
                                         Tag="16:9"
                                         Height="28"
                                         MinHeight="28"
-                                        Padding="10,0"
+                                        Width="42"
+                                        Padding="8,0"
                                         CornerRadius="4"
                                         FontSize="12"
                                         Style="{StaticResource BaseButtonStyle}"
@@ -1134,7 +1090,8 @@
                                         Tag="4:3"
                                         Height="28"
                                         MinHeight="28"
-                                        Padding="10,0"
+                                        Width="42"
+                                        Padding="8,0"
                                         CornerRadius="4"
                                         FontSize="12"
                                         Style="{StaticResource BaseButtonStyle}"
@@ -1144,7 +1101,8 @@
                                         Tag="9:16"
                                         Height="28"
                                         MinHeight="28"
-                                        Padding="10,0"
+                                        Width="42"
+                                        Padding="8,0"
                                         CornerRadius="4"
                                         FontSize="12"
                                         Style="{StaticResource BaseButtonStyle}"
@@ -1154,7 +1112,8 @@
                                         Tag="1:1"
                                         Height="28"
                                         MinHeight="28"
-                                        Padding="10,0"
+                                        Width="42"
+                                        Padding="8,0"
                                         CornerRadius="4"
                                         FontSize="12"
                                         Style="{StaticResource BaseButtonStyle}"
@@ -1165,14 +1124,13 @@
                                         BorderThickness="1"
                                         CornerRadius="4"
                                         Height="28"
+                                        MinWidth="78"
                                         Padding="8,0"
                                         VerticalAlignment="Center">
                                     <TextBlock x:Name="CropInfoText"
                                                Text="—"
-                                               Style="{StaticResource Mono}"
-                                               FontSize="{StaticResource CaptionFontSize}"
-                                               VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextSecondaryBrush}"/>
+                                               Style="{StaticResource CenteredCaption}"
+                                               TextAlignment="Center"/>
                                 </Border>
                             </StackPanel>
 
@@ -1196,24 +1154,27 @@
                                 <Button FontFamily="Segoe UI" x:Name="EditResetButton"
                                         Content="reset"
                                         Style="{StaticResource BaseButtonStyle}"
+                                        MinWidth="68"
                                         Height="28"
                                         MinHeight="28"
                                         Padding="12,0"
+                                        FontSize="{StaticResource CaptionFontSize}"
                                         CornerRadius="4"
                                         Click="EditResetButton_Click"/>
                                 <Button FontFamily="Segoe UI" x:Name="EditSaveCopyButton"
                                         AutomationProperties.Name="save as new video"
                                         Style="{StaticResource AccentButtonStyle}"
+                                        MinWidth="92"
                                         Height="28"
                                         MinHeight="28"
-                                        Padding="14,0"
+                                        Padding="12,0"
                                         CornerRadius="4"
                                         Click="EditSaveCopyButton_Click">
                                     <TextBlock x:Name="EditSaveCopyText"
                                                Text="save copy"
-                                               FontSize="12"
-                                               FontWeight="SemiBold"
-                                               VerticalAlignment="Center"/>
+                                               Style="{StaticResource ToolbarLabel}"
+                                               FontSize="{StaticResource CaptionFontSize}"
+                                               FontWeight="SemiBold"/>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -1266,8 +1227,8 @@
                     BorderBrush="{ThemeResource HairlineBrush}"
                     BorderThickness="1"
                     CornerRadius="4"
-                    Height="26"
-                    Padding="8,0"
+                    MinHeight="26"
+                    Padding="10,4"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     IsHitTestVisible="False">

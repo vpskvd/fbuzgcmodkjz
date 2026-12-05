@@ -481,14 +481,6 @@ public sealed class RecorderEngine : IDisposable
     }
 
     public List<string> EnumerateMicrophones() => ReplayEngine.EnumerateMicrophones();
-    public bool ProbeMicState(string? wanted, bool detectSignal, out string activeName, out int peakPct) =>
-        ReplayEngine.ProbeMicState(wanted, detectSignal, out activeName, out peakPct);
-
-    public bool TryGetMicStatus(out long micFrames, out long micEvents, out long micGotFrames,
-        out long micFailHr, out int sysPeak, out int micPeak, out string activeName) =>
-        _engine.TryGetMicStatus(out micFrames, out micEvents, out micGotFrames,
-            out micFailHr, out sysPeak, out micPeak, out activeName);
-
     private static EncoderPreference ResolveEncoder(string choice) => choice switch
     {
         "Hardware" => EncoderPreference.Hardware,
@@ -1032,17 +1024,6 @@ internal static class IrNative
         [MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int nameCap);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int IR_ProbeMicState(
-        [MarshalAs(UnmanagedType.LPWStr)] string? wantedName, int autoDetectSignal,
-        [MarshalAs(UnmanagedType.LPWStr)] StringBuilder activeName, int activeCap,
-        out int peakPct);
-
-    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void IR_MicStatus(IntPtr engine, out long micFrames, out long micEvents,
-        out long micGotFrames, out long micFailHr, out int sysPeak, out int micPeak,
-        [MarshalAs(UnmanagedType.LPWStr)] StringBuilder activeName, int nameCap);
-
-    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr IR_Version();
 
     internal static string Version()
@@ -1301,40 +1282,6 @@ public sealed class ReplayEngine : IDisposable
             return IrNative.IR_GetDefaultMicName(sb, sb.Capacity) != 0 ? sb.ToString().Trim() : "";
         }
         catch { return ""; }
-    }
-
-    public static bool ProbeMicState(string? wanted, bool detectSignal, out string activeName, out int peakPct)
-    {
-        activeName = "";
-        peakPct = 0;
-        try
-        {
-            var sb = new StringBuilder(512);
-            int ok = IrNative.IR_ProbeMicState(wanted, detectSignal ? 1 : 0, sb, sb.Capacity, out peakPct);
-            activeName = sb.ToString().Trim();
-            return ok != 0;
-        }
-        catch { return false; }
-    }
-
-    public bool TryGetMicStatus(out long micFrames, out long micEvents, out long micGotFrames,
-        out long micFailHr, out int sysPeak, out int micPeak, out string activeName)
-    {
-        lock (_handleLock)
-        {
-            micFrames = 0; micEvents = 0; micGotFrames = 0; micFailHr = 0;
-            sysPeak = 0; micPeak = 0; activeName = "";
-            if (_engine == IntPtr.Zero) return false;
-            try
-            {
-                var sb = new StringBuilder(512);
-                IrNative.IR_MicStatus(_engine, out micFrames, out micEvents, out micGotFrames,
-                    out micFailHr, out sysPeak, out micPeak, sb, sb.Capacity);
-                activeName = sb.ToString().Trim();
-                return true;
-            }
-            catch { return false; }
-        }
     }
 
     public void Shutdown()
