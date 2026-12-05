@@ -571,14 +571,16 @@ body.editing .close-btn {
 }
 
 #cropBox {
-  --crop-edge: #d7edff;
-  --crop-guide: rgb(235 245 255 / 28%);
+  --crop-edge: #e3f2ff;
+  --crop-grip: #172534;
+  --crop-guide: rgb(235 245 255 / 23%);
   --crop-guide-start: 33.333%;
   --crop-guide-end: 66.667%;
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid rgb(215 237 255 / 65%);
-  box-shadow: 0 0 0 9999px rgb(9 12 18 / 58%), inset 0 0 0 1px rgb(9 12 18 / 35%);
+  border: 1px solid rgb(227 242 255 / 56%);
+  border-radius: 6px;
+  box-shadow: 0 0 0 9999px rgb(9 12 18 / 58%), inset 0 0 0 1px rgb(9 12 18 / 30%);
   cursor: move;
   touch-action: none;
 }
@@ -587,6 +589,7 @@ body.editing .close-btn {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background:
     linear-gradient(var(--crop-guide), var(--crop-guide)) 0 var(--crop-guide-start) / 100% 1px,
     linear-gradient(var(--crop-guide), var(--crop-guide)) 0 var(--crop-guide-end) / 100% 1px,
@@ -607,13 +610,13 @@ body.editing .close-btn {
   position: absolute;
   box-sizing: border-box;
   pointer-events: none;
-  filter: drop-shadow(0 0 1px rgb(3 8 15 / 95%)) drop-shadow(0 1px 2px rgb(3 8 15 / 65%));
-  opacity: 0.95;
-  transition: opacity var(--motion-press) var(--motion-ease);
+  filter: drop-shadow(0 0 1px rgb(3 8 15 / 75%));
+  transition: border-color var(--motion-press) var(--motion-ease),
+              background-color var(--motion-press) var(--motion-ease);
 }
 
 .crop-handle:hover::before,
-.crop-handle:active::before { opacity: 1; }
+.crop-handle:active::before { border-color: #9bd6ff; }
 
 .h-nw, .h-ne, .h-se, .h-sw {
   width: min(24px, 42%);
@@ -621,8 +624,8 @@ body.editing .close-btn {
   z-index: 1;
 }
 .h-nw::before, .h-ne::before, .h-se::before, .h-sw::before {
-  width: min(16px, 100%);
-  height: min(16px, 100%);
+  width: min(17px, 100%);
+  height: min(17px, 100%);
   border: 0 solid var(--crop-edge);
 }
 
@@ -630,24 +633,39 @@ body.editing .close-btn {
 .h-nw::before {
   left: 0; top: 0;
   border-width: 2px 0 0 2px;
+  border-top-left-radius: 6px;
 }
 
 .h-ne { right: -1px; top: -1px; cursor: nesw-resize; }
 .h-ne::before {
   right: 0; top: 0;
   border-width: 2px 2px 0 0;
+  border-top-right-radius: 6px;
 }
 
 .h-se { right: -1px; bottom: -1px; cursor: nwse-resize; }
 .h-se::before {
   right: 0; bottom: 0;
   border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 6px;
 }
 
 .h-sw { left: -1px; bottom: -1px; cursor: nesw-resize; }
 .h-sw::before {
   left: 0; bottom: 0;
   border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 6px;
+}
+
+.h-n::before, .h-s::before, .h-w::before, .h-e::before {
+  border: 1px solid var(--crop-edge);
+  background: var(--crop-grip);
+  border-radius: 999px;
+}
+
+.h-n:hover::before, .h-s:hover::before, .h-w:hover::before, .h-e:hover::before,
+.h-n:active::before, .h-s:active::before, .h-w:active::before, .h-e:active::before {
+  background: #294a62;
 }
 
 .h-n, .h-s {
@@ -661,11 +679,9 @@ body.editing .close-btn {
 .h-s { bottom: -1px; }
 .h-n::before, .h-s::before {
   left: 50%;
-  width: min(22px, 100%);
-  height: 3px;
+  width: min(24px, 100%);
+  height: min(6px, 100%);
   transform: translateX(-50%);
-  background: var(--crop-edge);
-  border-radius: 999px;
 }
 .h-n::before { top: 3px; }
 .h-s::before { bottom: 3px; }
@@ -681,11 +697,9 @@ body.editing .close-btn {
 .h-e { right: -1px; }
 .h-w::before, .h-e::before {
   top: 50%;
-  width: 3px;
-  height: min(22px, 100%);
+  width: min(6px, 100%);
+  height: min(24px, 100%);
   transform: translateY(-50%);
-  background: var(--crop-edge);
-  border-radius: 999px;
 }
 .h-w::before { left: 3px; }
 .h-e::before { right: 3px; }

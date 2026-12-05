@@ -237,25 +237,29 @@
                                                   Data="M 1,0.5 L 11,6.5 L 1,12.5 Z"/>
                                         </Border>
 
-                                        <!-- Non-overlapping Top Badges -->
-                                        <Grid Margin="8"
-                                              ColumnSpacing="8"
-                                              VerticalAlignment="Top">
+                                        <Grid Margin="8" ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <Border Grid.Column="0"
+                                            <Border x:Name="ClipCategoryBadge" Grid.Column="0"
                                                     Style="{StaticResource MediaBadge}"
                                                     HorizontalAlignment="Left"
+                                                    VerticalAlignment="Top"
+                                                    Padding="9,3,8,3"
                                                     ToolTipService.ToolTip="{x:Bind Category}">
-                                                <TextBlock Text="{x:Bind BadgeCategory}" Style="{StaticResource MediaBadgeLabel}"/>
+                                                <TextBlock Text="{x:Bind BadgeCategory}" Style="{StaticResource MediaBadgeLabel}">
+                                                    <TextBlock.RenderTransform>
+                                                        <TranslateTransform X="-0.5"/>
+                                                    </TextBlock.RenderTransform>
+                                                </TextBlock>
                                             </Border>
 
                                             <Border x:Name="ClipMetricsBadge" Grid.Column="1"
                                                     Style="{StaticResource MediaBadge}"
-                                                    HorizontalAlignment="Right">
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Top">
                                                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                     <TextBlock Text="{x:Bind FpsText, Mode=OneWay}"
                                                                Visibility="{x:Bind BadgeFpsVisibility, Mode=OneWay}"
@@ -266,21 +270,23 @@
                                                                Style="{StaticResource MediaBadgeLabel}"/>
                                                 </StackPanel>
                                             </Border>
+                                            <Border x:Name="ClipDurationBadge" Grid.ColumnSpan="2"
+                                                    Style="{StaticResource MediaBadge}"
+                                                    MinWidth="44"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Bottom">
+                                                <TextBlock x:Name="ClipDurationLabel"
+                                                           Text="{x:Bind DurationText, Mode=OneWay}"
+                                                           Style="{StaticResource MediaBadgeLabel}"
+                                                           HorizontalAlignment="Center"
+                                                           FontSize="12.5"
+                                                           TextLineBounds="Full">
+                                                    <TextBlock.RenderTransform>
+                                                        <TranslateTransform X="-0.5" Y="-0.5"/>
+                                                    </TextBlock.RenderTransform>
+                                                </TextBlock>
+                                            </Border>
                                         </Grid>
-
-                                        <!-- Duration Stamp -->
-                                        <Border x:Name="ClipDurationBadge" Style="{StaticResource MediaBadge}"
-                                                Margin="8"
-                                                MinWidth="44"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Bottom">
-                                            <TextBlock x:Name="ClipDurationLabel"
-                                                       Text="{x:Bind DurationText, Mode=OneWay}"
-                                                       Style="{StaticResource MediaBadgeLabel}"
-                                                       HorizontalAlignment="Center"
-                                                       TextLineBounds="Full"
-                                                       OpticalMarginAlignment="TrimSideBearings"/>
-                                        </Border>
                                     </Grid>
 
                                     <!-- Card Footer (timestamp + edit marker & resolution — never repeats badge label) -->
@@ -832,14 +838,18 @@
                             HorizontalAlignment="Left"
                             SizeChanged="ViewerToolbar_SizeChanged"
                             Style="{StaticResource BaseButtonStyle}"
-                            Height="32"
-                            MinHeight="32"
+                            Height="33"
+                            MinHeight="33"
                             CornerRadius="4"
                             Padding="12,0"
                             Click="ViewerBackButton_Click">
                         <TextBlock x:Name="ViewerBackLabel"
                                    Text="back to gallery"
-                                   Style="{StaticResource ToolbarLabel}"/>
+                                   Style="{StaticResource ToolbarLabel}">
+                            <TextBlock.RenderTransform>
+                                <TranslateTransform Y="-2.5"/>
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
                     </Button>
 
                     <Grid x:Name="ViewerMetadata"
@@ -855,15 +865,12 @@
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 Height="28"
-                                Padding="10,4"
+                                Padding="10,4,11,4"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="ViewerCategoryText"
                                        Text="desktop"
-                                       Style="{StaticResource CenteredCaption}"
-                                       FontWeight="Medium"
-                                       TextAlignment="Center"
+                                       Style="{StaticResource PillLabel}"
                                        MaxWidth="200"
-                                       TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TextPrimaryBrush}"/>
                         </Border>
                         <TextBlock x:Name="ViewerMetaText"
@@ -883,8 +890,8 @@
                         <Button FontFamily="Segoe UI" x:Name="ViewerEditButton"
                                 AutomationProperties.Name="edit"
                                 Style="{StaticResource BaseButtonStyle}"
-                                Height="32"
-                                MinHeight="32"
+                                Height="33"
+                                MinHeight="33"
                                 CornerRadius="4"
                                 Padding="12,0"
                                 Click="ViewerEditButton_Click">
@@ -894,8 +901,8 @@
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerOpenFolderButton"
                                 Style="{StaticResource BaseButtonStyle}"
-                                Height="32"
-                                MinHeight="32"
+                                Height="33"
+                                MinHeight="33"
                                 CornerRadius="4"
                                 Padding="12,0"
                                 Click="ViewerOpenFolderButton_Click">
@@ -906,8 +913,8 @@
                         <Button FontFamily="Segoe UI" x:Name="ViewerDeleteButton"
                                 AutomationProperties.Name="delete"
                                 Style="{StaticResource DangerButtonStyle}"
-                                Height="32"
-                                MinHeight="32"
+                                Height="33"
+                                MinHeight="33"
                                 CornerRadius="4"
                                 Padding="12,0"
                                 Click="ConfirmDeleteButton_Click">
@@ -1233,15 +1240,17 @@
                     BorderThickness="1"
                     CornerRadius="4"
                     MinHeight="26"
-                    Padding="10,4"
+                    Padding="10,4,11,4"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     IsHitTestVisible="False">
                 <TextBlock x:Name="StatusHeadline"
                            Text="stopped"
-                           Style="{StaticResource CenteredCaption}"
-                           FontWeight="Medium"
-                           Foreground="{ThemeResource TextSecondaryBrush}"/>
+                           Style="{StaticResource PillLabel}">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform X="0.5"/>
+                    </TextBlock.RenderTransform>
+                </TextBlock>
             </Border>
 
             <!-- Center: Horizontal Fluent 2.0 Selector Switcher -->

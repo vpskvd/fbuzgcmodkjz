@@ -76,12 +76,16 @@
         <Setter Property="Padding" Value="8,3"/>
     </Style>
 
-    <Style x:Key="MediaBadgeLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
+    <Style x:Key="PillLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
         <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Foreground" Value="{StaticResource MediaPillForegroundBrush}"/>
         <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
         <Setter Property="MaxLines" Value="1"/>
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <Style x:Key="MediaBadgeLabel" TargetType="TextBlock" BasedOn="{StaticResource PillLabel}">
+        <Setter Property="Foreground" Value="{StaticResource MediaPillForegroundBrush}"/>
     </Style>
 
     <Style x:Key="EditorValueLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
