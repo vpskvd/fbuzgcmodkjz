@@ -44,6 +44,20 @@
     <Style x:Key="ToolbarLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}"/>
         <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <TranslateTransform Y="-2"/>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ToolbarLabelWithoutDescenders" TargetType="TextBlock" BasedOn="{StaticResource ToolbarLabel}">
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <TranslateTransform Y="-1"/>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="CenteredCaption" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
@@ -68,6 +82,11 @@
         <Setter Property="TextAlignment" Value="Center"/>
         <Setter Property="MaxLines" Value="1"/>
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <Style x:Key="EditorValueLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
+        <Setter Property="Margin" Value="0,2,0,0"/>
+        <Setter Property="TextAlignment" Value="Center"/>
     </Style>
 
     <!-- ================================================================== -->

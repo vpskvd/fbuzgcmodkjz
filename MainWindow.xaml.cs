@@ -2490,7 +2490,7 @@ public partial class MainWindow : Window
             CaptureMethodCombo.SelectedIndex = 0;
             await new ContentDialog
             {
-            FontFamily = new FontFamily("Segoe UI"),
+                FontFamily = new FontFamily("Segoe UI"),
                 RequestedTheme = RootGrid.ActualTheme,
                 Title = "game capture uses windows graphics capture",
                 Content = "dxgi captures an entire display. windows graphics capture can isolate a game window.",

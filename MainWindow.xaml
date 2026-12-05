@@ -279,7 +279,6 @@
                                                        Style="{StaticResource MediaBadgeLabel}"
                                                        HorizontalAlignment="Center"
                                                        TextLineBounds="Full"
-                                                       Margin="0,2,0,0"
                                                        OpticalMarginAlignment="TrimSideBearings"/>
                                         </Border>
                                     </Grid>
@@ -887,7 +886,7 @@
                                 Click="ViewerEditButton_Click">
                             <TextBlock x:Name="ViewerEditText"
                                        Text="edit"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerOpenFolderButton"
                                 Style="{StaticResource BaseButtonStyle}"
@@ -898,7 +897,7 @@
                                 Click="ViewerOpenFolderButton_Click">
                             <TextBlock x:Name="ViewerFolderText"
                                        Text="show in folder"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerDeleteButton"
                                 AutomationProperties.Name="delete"
@@ -910,7 +909,7 @@
                                 Click="ConfirmDeleteButton_Click">
                             <TextBlock x:Name="ViewerDeleteText"
                                        Text="delete"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -1047,8 +1046,7 @@
                                     VerticalAlignment="Center">
                                 <TextBlock x:Name="TrimDurationText"
                                            Text="0.0s"
-                                           Style="{StaticResource CenteredCaption}"
-                                           TextAlignment="Center"/>
+                                           Style="{StaticResource EditorValueLabel}"/>
                             </Border>
                         </Grid>
 
@@ -1129,8 +1127,7 @@
                                         VerticalAlignment="Center">
                                     <TextBlock x:Name="CropInfoText"
                                                Text="—"
-                                               Style="{StaticResource CenteredCaption}"
-                                               TextAlignment="Center"/>
+                                               Style="{StaticResource EditorValueLabel}"/>
                                 </Border>
                             </StackPanel>
 
@@ -1152,7 +1149,6 @@
                                         CornerRadius="4"
                                         Click="EditCancelExportButton_Click"/>
                                 <Button FontFamily="Segoe UI" x:Name="EditResetButton"
-                                        Content="reset"
                                         Style="{StaticResource BaseButtonStyle}"
                                         MinWidth="68"
                                         Height="28"
@@ -1160,7 +1156,11 @@
                                         Padding="12,0"
                                         FontSize="{StaticResource CaptionFontSize}"
                                         CornerRadius="4"
-                                        Click="EditResetButton_Click"/>
+                                        Click="EditResetButton_Click">
+                                    <TextBlock Text="reset"
+                                               Style="{StaticResource ToolbarLabelWithoutDescenders}"
+                                               FontSize="{StaticResource CaptionFontSize}"/>
+                                </Button>
                                 <Button FontFamily="Segoe UI" x:Name="EditSaveCopyButton"
                                         AutomationProperties.Name="save as new video"
                                         Style="{StaticResource AccentButtonStyle}"
@@ -1174,7 +1174,11 @@
                                                Text="save copy"
                                                Style="{StaticResource ToolbarLabel}"
                                                FontSize="{StaticResource CaptionFontSize}"
-                                               FontWeight="SemiBold"/>
+                                               FontWeight="SemiBold">
+                                        <TextBlock.RenderTransform>
+                                            <TranslateTransform Y="-3"/>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -1262,7 +1266,7 @@
                                 Click="NavHomeButton_Click">
                             <TextBlock x:Name="NavHomeText"
                                        Text="home"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
                         </Button>
 
                         <Button FontFamily="Segoe UI" x:Name="NavSettingsButton"

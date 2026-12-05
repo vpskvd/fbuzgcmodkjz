@@ -489,6 +489,27 @@ body.inline .close-btn {
   #fs { grid-area: fullscreen; }
 }
 
+@media (max-width: 300px) {
+  #bar {
+    --bar-h: 84px;
+    --bar-inset: 8px;
+    grid-template-areas: "seek seek seek"
+                         "play current duration"
+                         "mute speed fullscreen";
+    grid-template-rows: 12px 28px 28px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px 4px;
+    padding-inline: 5px;
+    justify-items: center;
+  }
+
+  #bar .btn { width: min(32px, 100%); height: 28px; }
+  #bar .time { min-width: 0; font-size: 11px; }
+  .speed-picker { justify-self: stretch; min-width: 0; }
+  #speed { width: 100%; height: 26px; padding-inline: 2px; font-size: 12px; }
+  #speedMenu { bottom: calc(100% + 6px); }
+}
+
 body.inline {
   border-radius: 8px;
   overflow: hidden;
