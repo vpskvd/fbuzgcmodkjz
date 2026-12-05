@@ -1164,13 +1164,16 @@ public partial class MainWindow : Window
         foreach (var f in filters)
         {
             bool isSelected = string.Equals(f.Name, active, StringComparison.OrdinalIgnoreCase);
+            bool isAllFilter = f.Name == "all";
             var label = new TextBlock
             {
                 Text = f.Label,
                 Style = (Style)Application.Current.Resources["ToolbarLabel"],
-                FontSize = 12,
+                FontSize = isAllFilter ? 12.5 : 12,
                 FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium,
             };
+            if (isAllFilter)
+                label.RenderTransform = new TranslateTransform { Y = -0.5 };
             Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
             var btn = new Button
             {

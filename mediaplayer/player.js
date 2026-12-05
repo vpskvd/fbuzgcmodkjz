@@ -721,17 +721,16 @@ window.receiveCommand = function (cmd) {
 };
 
 function getVideoDisplayRect() {
-  const cw = window.innerWidth;
-  const ch = window.innerHeight;
+  const { left, top, width: cw, height: ch } = v.getBoundingClientRect();
   const vw = v.videoWidth || 0;
   const vh = v.videoHeight || 0;
-  if (!vw || !vh || !cw || !ch) return { left: 0, top: 0, width: cw, height: ch };
+  if (!vw || !vh || !cw || !ch) return { left, top, width: cw, height: ch };
   const scale = Math.min(cw / vw, ch / vh);
   const width = vw * scale;
   const height = vh * scale;
   return {
-    left: (cw - width) / 2,
-    top: (ch - height) / 2,
+    left: left + (cw - width) / 2,
+    top: top + (ch - height) / 2,
     width,
     height,
   };
@@ -837,10 +836,18 @@ function renderCropBox(disp) {
 
   const sx = d.width / vw;
   const sy = d.height / vh;
-  cropBox.style.left = (crop.x * sx) + "px";
-  cropBox.style.top = (crop.y * sy) + "px";
-  cropBox.style.width = (crop.w * sx) + "px";
-  cropBox.style.height = (crop.h * sy) + "px";
+  const left = crop.x * sx;
+  const top = crop.y * sy;
+  const width = crop.w * sx;
+  const height = crop.h * sy;
+  cropLayer.style.setProperty("--crop-left", left + "px");
+  cropLayer.style.setProperty("--crop-top", top + "px");
+  cropLayer.style.setProperty("--crop-right", (left + width) + "px");
+  cropLayer.style.setProperty("--crop-bottom", (top + height) + "px");
+  cropBox.style.left = left + "px";
+  cropBox.style.top = top + "px";
+  cropBox.style.width = width + "px";
+  cropBox.style.height = height + "px";
 }
 
 function postCrop() {
