@@ -468,7 +468,8 @@ public partial class MainWindow : Window
             if (!_capturingHotkey) _ = SaveReplayAsync();
             return IntPtr.Zero;
         }
-        if (msg == WmSysCommand && _capturingHotkey && ((int)(wParam.ToInt64() & 0xFFF0) == ScKeyMenu))
+        if (msg == WmSysCommand && (wParam.ToInt64() & 0xFFF0) == ScKeyMenu &&
+            (_capturingHotkey || lParam == IntPtr.Zero))
         {
             return IntPtr.Zero;
         }
@@ -518,7 +519,7 @@ public partial class MainWindow : Window
     private Brush GetThemedBrush(string key)
     {
         string dictKey = _settings.DarkMode ? "Dark" : "Light";
-        foreach (var merged in Application.Current.Resources.MergedDictionaries)
+        foreach (var merged in Application.Current.Resources.MergedDictionaries.Reverse())
         {
             if (merged.ThemeDictionaries.TryGetValue(dictKey, out var dictObj) &&
                 dictObj is ResourceDictionary dict && dict.TryGetValue(key, out var value) && value is Brush brush)

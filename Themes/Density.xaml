@@ -19,6 +19,7 @@
 
     <Thickness x:Key="SettingsPageInsets">24,20,24,80</Thickness>
     <x:Double x:Key="CommandHeight">32</x:Double>
+    <x:Double x:Key="CommandLineHeight">16</x:Double>
     <GridLength x:Key="GalleryFooterHeight">76</GridLength>
 
     <!-- Typography scale (weight 400-600, zero small negative tracking) -->

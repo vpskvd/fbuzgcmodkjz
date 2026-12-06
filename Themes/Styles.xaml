@@ -49,6 +49,12 @@
         <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
     </Style>
 
+    <Style x:Key="ToolbarActionLabel" TargetType="TextBlock" BasedOn="{StaticResource ToolbarLabel}">
+        <Setter Property="TextLineBounds" Value="Full"/>
+        <Setter Property="LineHeight" Value="{StaticResource CommandLineHeight}"/>
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    </Style>
+
     <Style x:Key="CenteredCaption" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}"/>
         <Setter Property="TextLineBounds" Value="TrimToCapHeight"/>
@@ -90,7 +96,15 @@
     <!-- ================================================================== -->
     <!-- FLUENT 2.0 BUTTONS (non-sticky overlay layers, explicit Normal reset)-->
     <!-- ================================================================== -->
-    <Style x:Key="AccentButtonStyle" TargetType="Button">
+    <Style x:Key="KeyboardFocusButtonStyle" TargetType="Button">
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource AccentIndicatorBrush}"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="1"/>
+        <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+        <Setter Property="FocusVisualMargin" Value="0"/>
+    </Style>
+
+    <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
         <Setter Property="local:UiHover.IsEnabled" Value="True"/>
         <Setter Property="ElementSoundMode" Value="Off"/>
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
@@ -174,7 +188,7 @@
         </Setter>
     </Style>
 
-    <Style x:Key="BaseButtonStyle" TargetType="Button">
+    <Style x:Key="BaseButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
         <Setter Property="local:UiHover.IsEnabled" Value="True"/>
         <Setter Property="ElementSoundMode" Value="Off"/>
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
@@ -272,7 +286,7 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
-    <Style x:Key="DangerButtonStyle" TargetType="Button">
+    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
         <Setter Property="local:UiHover.IsEnabled" Value="True"/>
         <Setter Property="ElementSoundMode" Value="Off"/>
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
@@ -357,7 +371,7 @@
     </Style>
 
     <!-- Subtle Fluent 2.0 Navigation Rail Item (non-sticky hover, zero teleport) -->
-    <Style x:Key="NavRailButtonStyle" TargetType="Button">
+    <Style x:Key="NavRailButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
         <Setter Property="local:UiHover.IsEnabled" Value="False"/>
         <Setter Property="ElementSoundMode" Value="Off"/>
         <Setter Property="UseSystemFocusVisuals" Value="True"/>

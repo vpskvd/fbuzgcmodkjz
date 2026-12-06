@@ -845,7 +845,7 @@
                                 Click="ViewerEditButton_Click">
                             <TextBlock x:Name="ViewerEditText"
                                        Text="edit"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarActionLabel}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerOpenFolderButton"
                                 Style="{StaticResource BaseButtonStyle}"
@@ -856,7 +856,7 @@
                                 Click="ViewerOpenFolderButton_Click">
                             <TextBlock x:Name="ViewerFolderText"
                                        Text="show in folder"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarActionLabel}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerDeleteButton"
                                 AutomationProperties.Name="delete"
@@ -868,7 +868,7 @@
                                 Click="ConfirmDeleteButton_Click">
                             <TextBlock x:Name="ViewerDeleteText"
                                        Text="delete"
-                                       Style="{StaticResource ToolbarLabel}"/>
+                                       Style="{StaticResource ToolbarActionLabel}"/>
                         </Button>
                     </StackPanel>
                 </Grid>
