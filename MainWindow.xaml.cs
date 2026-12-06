@@ -495,9 +495,9 @@ public partial class MainWindow : Window
         if (!_isVideoFullscreen)
         {
             if (ViewerPage != null) ViewerPage.Background = GetThemedBrush("BgBrush");
-            if (PlayerCard != null) PlayerCard.Background = GetThemedBrush("SurfaceElevatedBrush");
+            if (PlayerCard != null) PlayerCard.Background = GetThemedBrush("ViewerMatteBrush");
         }
-        if (_inlinePageReady) SendAccentInline();
+        if (_inlinePageReady) SendPlayerTheme();
         UpdateNavPillVisual(animate: false);
         RebuildCategoryFilterPills();
         SetRunningVisual(_engine.IsRunning);
@@ -681,7 +681,7 @@ public partial class MainWindow : Window
 
         bool switchingTabs = !fadeOnly && oldPage != ViewerPage && newPage != ViewerPage;
         // Keep WebView2 stationary while its own content becomes ready.
-        FadeIn(newPage, from: 0.87f, duration: switchingTabs ? 345 : 300,
+        FadeIn(newPage, from: 0.87f, duration: switchingTabs ? 230 : 200,
             offsetX: switchingTabs ? (IsSettingsActive ? 7 : -7) : 0);
     }
 
@@ -1154,8 +1154,6 @@ public partial class MainWindow : Window
                 var style = isSelected ? activeStyle : baseStyle;
                 if (ReferenceEquals(btn.Style, style)) continue;
                 btn.Style = style;
-                if (btn.Content is TextBlock tb)
-                    tb.FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
             }
             return;
         }
@@ -1164,16 +1162,12 @@ public partial class MainWindow : Window
         foreach (var f in filters)
         {
             bool isSelected = string.Equals(f.Name, active, StringComparison.OrdinalIgnoreCase);
-            bool isAllFilter = f.Name == "all";
             var label = new TextBlock
             {
                 Text = f.Label,
-                Style = (Style)Application.Current.Resources["ToolbarLabel"],
-                FontSize = isAllFilter ? 12.5 : 12,
-                FontWeight = isSelected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium,
+                Style = (Style)Application.Current.Resources["CompactValueLabel"],
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             };
-            if (isAllFilter)
-                label.RenderTransform = new TranslateTransform { Y = -0.5 };
             Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
             var btn = new Button
             {
@@ -1198,7 +1192,7 @@ public partial class MainWindow : Window
         finally { _galleryChangingFilter = false; }
         UpdateGalleryChrome();
         if (GalleryGrid.ItemsPanelRoot is FrameworkElement items && _library.Items.Count > 0)
-            FadeIn(items, from: 0.76f, offset: 7, duration: 410);
+            FadeIn(items, from: 0.76f, offset: 4, duration: 200);
     }
 
     private async Task RefreshGalleryAsync()
@@ -1236,15 +1230,13 @@ public partial class MainWindow : Window
         if (width < 1 || GalleryGrid.ItemsPanelRoot is not ItemsWrapGrid panel) return;
         const int minimumSlotWidth = 260;
         const int slotPadding = 12;
-        const int footerHeight = 60;
+        double footerHeight = ((GridLength)Application.Current.Resources["GalleryFooterHeight"]).Value;
         int columns = Math.Clamp((int)(width / minimumSlotWidth), 1, 3);
         double slotWidth = Math.Floor(width / columns);
         if (panel.MaximumRowsOrColumns != columns) panel.MaximumRowsOrColumns = columns;
-        if (panel.ItemWidth != slotWidth)
-        {
-            panel.ItemWidth = slotWidth;
-            panel.ItemHeight = Math.Round((slotWidth - slotPadding) * 9 / 16) + footerHeight + slotPadding;
-        }
+        double height = Math.Round((slotWidth - slotPadding) * 9 / 16) + footerHeight + slotPadding;
+        if (panel.ItemWidth != slotWidth) panel.ItemWidth = slotWidth;
+        if (panel.ItemHeight != height) panel.ItemHeight = height;
     }
 
     private void GalleryGrid_ItemClick(object sender, ItemClickEventArgs e)
@@ -1282,7 +1274,7 @@ public partial class MainWindow : Window
         try
         {
             if (FindVisualChildByName<Microsoft.UI.Xaml.Shapes.Rectangle>(card, "ThumbHoverScrim") is { } scrim)
-                AnimateDouble(scrim, UIElement.OpacityProperty, hover ? 1.0 : 0.0, animate ? 265 : 0);
+                AnimateDouble(scrim, UIElement.OpacityProperty, hover ? 1.0 : 0.0, animate ? 135 : 0);
 
             if (FindVisualChildByName<Border>(card, "PlayOrb") is { } playOrb)
                 AnimateDouble(playOrb, UIElement.OpacityProperty, hover ? 1.0 : 0.90, animate ? 265 : 0);
@@ -1341,7 +1333,7 @@ public partial class MainWindow : Window
     {
         if (generation != _viewerGeneration || _inlineVideoRevealed || !ReferenceEquals(_currentPage, ViewerPage)) return;
         _inlineVideoRevealed = true;
-        AnimateDouble(InlineWebHost, UIElement.OpacityProperty, 1, 290);
+        AnimateDouble(InlineWebHost, UIElement.OpacityProperty, 1, 200);
     }
 
     private async void ScheduleVideoRevealFallback(int generation)
@@ -1370,7 +1362,7 @@ public partial class MainWindow : Window
                     v = _playerVolume,
                     m = _playerMuted,
                 });
-                SendAccentInline();
+                SendPlayerTheme();
                 ScheduleVideoRevealFallback(generation);
                 SendScriptInline($"receiveCommand({payload})");
                 _inlinePlayer.Focus(FocusState.Programmatic);
@@ -1422,7 +1414,7 @@ public partial class MainWindow : Window
                 if (e.IsSuccess)
                 {
                     _inlinePageReady = true;
-                    SendAccentInline();
+                    SendPlayerTheme();
                     if (_isEditingVideo) SyncEditorStateToPlayer();
                     ScheduleVideoRevealFallback(generation);
                 }
@@ -1471,29 +1463,35 @@ public partial class MainWindow : Window
         double availableHeight = PlayerViewport.ActualHeight;
         if (availableWidth <= 0 || availableHeight <= 0 || _playerAspect <= 0) return;
 
-        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(InlinePlayerHost);
-        if (_isVideoFullscreen)
-        {
-            PlayerCard.Width = availableWidth;
-            PlayerCard.Height = availableHeight;
-            visual.Clip = null;
-            return;
-        }
-
-        double width = Math.Min(availableWidth, availableHeight * _playerAspect);
-        double height = width / _playerAspect;
-        PlayerCard.Width = width;
-        PlayerCard.Height = height;
-        var geometry = visual.Compositor.CreateRoundedRectangleGeometry();
-        geometry.Size = new Vector2((float)width, (float)height);
-        geometry.CornerRadius = new Vector2(8);
-        visual.Clip = visual.Compositor.CreateGeometricClip(geometry);
+        double scale = PlayerViewport.XamlRoot?.RasterizationScale ?? 1;
+        double width = _isVideoFullscreen ? availableWidth : Math.Min(availableWidth, availableHeight * _playerAspect);
+        double height = _isVideoFullscreen ? availableHeight : width / _playerAspect;
+        PlayerCard.Width = Math.Floor(width * scale) / scale;
+        PlayerCard.Height = Math.Floor(height * scale) / scale;
     }
 
-    private void SendAccentInline() =>
-        SendScriptInline($"receiveCommand({JsonSerializer.Serialize(new { c = "accent", v = GetAccentHex() })})");
+    private void SendPlayerTheme()
+    {
+        string? ColorHex(string key)
+        {
+            Windows.UI.Color? paint = GetThemedBrush(key) switch
+            {
+                SolidColorBrush solid => solid.Color,
+                GradientBrush gradient when gradient.GradientStops.Count != 0 => gradient.GradientStops[0].Color,
+                _ => null
+            };
+            if (paint is not { } color) return null;
+            return $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}";
+        }
 
-    private string GetAccentHex() => _settings.DarkMode ? "#B8BECB" : "#505562";
+        SendScriptInline($"receiveCommand({JsonSerializer.Serialize(new
+        {
+            c = "theme", light = !_settings.DarkMode, matte = ColorHex("ViewerMatteBrush"),
+            surface = ColorHex("FloatingSurfaceBrush"), border = ColorHex("ControlElevationBorderBrush"),
+            ink = ColorHex("TextPrimaryBrush"), hover = ColorHex("ControlFillBrush"),
+            selected = ColorHex("ComboBoxItemBackgroundSelected"), indicator = ColorHex("AccentIndicatorBrush")
+        })})");
+    }
 
     private void SendScriptInline(string script)
     {
@@ -1688,9 +1686,9 @@ public partial class MainWindow : Window
         }
         if (PlayerCard != null)
         {
-            PlayerCard.BorderThickness = new Thickness(1);
+            PlayerCard.BorderThickness = new Thickness(0);
             PlayerCard.CornerRadius = new CornerRadius(8);
-            PlayerCard.Background = GetThemedBrush("SurfaceElevatedBrush");
+            PlayerCard.Background = GetThemedBrush("ViewerMatteBrush");
         }
 
         UpdateInlinePlayerBounds();
@@ -1808,6 +1806,7 @@ public partial class MainWindow : Window
         double inset = _isEditingVideo && ReferenceEquals(_currentPage, ViewerPage)
             ? EditorBar.ActualHeight + ViewerPage.Padding.Bottom
             : 0;
+        if (_flyoutShown && ReferenceEquals(_currentPage, SettingsPage)) inset += 64;
         BottomToastStack.Margin = new Thickness(0, 0, 0, inset);
     }
 
@@ -3191,23 +3190,22 @@ public partial class MainWindow : Window
     {
         if (_dirty == _flyoutShown) return;
         _flyoutShown = _dirty;
+        UpdateEditorToastInset();
         PendingChangesFlyout.IsHitTestVisible = _dirty;
         PendingSaveButton.IsTabStop = PendingDiscardButton.IsTabStop = _dirty;
         if (_dirty)
         {
-            SettingsPage.Margin = new Thickness(0, 0, 0, 64);
             bool wasVisible = PendingChangesFlyout.Visibility == Visibility.Visible;
             PendingChangesFlyout.Visibility = Visibility.Visible;
-            AnimateDouble(PendingChangesFlyout, UIElement.OpacityProperty, 1, 285, from: wasVisible ? null : 0);
+            AnimateDouble(PendingChangesFlyout, UIElement.OpacityProperty, 1, 200, from: wasVisible ? null : 0);
         }
         else
         {
-            AnimateDouble(PendingChangesFlyout, UIElement.OpacityProperty, 0, 235, completed: () =>
+            AnimateDouble(PendingChangesFlyout, UIElement.OpacityProperty, 0, 180, completed: () =>
             {
                 if (!_dirty)
                 {
                     PendingChangesFlyout.Visibility = Visibility.Collapsed;
-                    SettingsPage.Margin = new Thickness(0);
                 }
             });
         }
@@ -3414,7 +3412,7 @@ public partial class MainWindow : Window
         }
 
         var story = new Storyboard();
-        int duration = show ? 315 : 260;
+        int duration = show ? 210 : 180;
         double initialOpacity = show && !wasMoving ? (replace ? 0.84 : 0) : opacity;
         double initialOffset = show && !wasMoving ? (replace ? 3 : 8) : offset;
         AddMotion(story, StatusInfoBar, "Opacity", initialOpacity, StatusInfoBar.Opacity, 0, duration);

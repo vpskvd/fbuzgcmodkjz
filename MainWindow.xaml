@@ -60,11 +60,10 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <Border Background="{ThemeResource KeycapBgBrush}" BorderBrush="{ThemeResource KeycapBorderBrush}"
-                                                        BorderThickness="1" CornerRadius="4" Padding="8,3" MinHeight="22"
+                                                <Border x:Name="HeroKeycap" Background="{ThemeResource KeycapBgBrush}" BorderBrush="{ThemeResource KeycapBorderBrush}"
+                                                        BorderThickness="1" CornerRadius="4" Padding="8,0" MinHeight="{StaticResource NumericBadgeHeight}"
                                                         VerticalAlignment="Center">
-                                                    <TextBlock x:Name="HeroHotkeyText" Text="shift + s" Style="{StaticResource CenteredCaption}"
-                                                               TextLineBounds="Full"
+                                                    <TextBlock x:Name="HeroHotkeyText" Text="shift + s" Style="{StaticResource CompactValueLabel}"
                                                                Foreground="{ThemeResource TextPrimaryBrush}"/>
                                                 </Border>
                                                 <TextBlock x:Name="HeroSummaryText" Grid.Column="1" Text="60 fps · whole desktop"
@@ -198,7 +197,7 @@
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="*"/>
-                                        <RowDefinition Height="60"/>
+                                        <RowDefinition Height="{StaticResource GalleryFooterHeight}"/>
                                     </Grid.RowDefinitions>
                                     <Grid CornerRadius="7,7,0,0"
                                           Background="{ThemeResource SurfaceElevatedBrush}">
@@ -237,78 +236,31 @@
                                                   Data="M 1,0.5 L 11,6.5 L 1,12.5 Z"/>
                                         </Border>
 
-                                        <Grid Margin="8" ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <Border x:Name="ClipCategoryBadge" Grid.Column="0"
-                                                    Style="{StaticResource MediaBadge}"
-                                                    HorizontalAlignment="Left"
-                                                    VerticalAlignment="Top"
-                                                    Padding="9,3,8,3"
-                                                    ToolTipService.ToolTip="{x:Bind Category}">
-                                                <TextBlock Text="{x:Bind BadgeCategory}" Style="{StaticResource MediaBadgeLabel}">
-                                                    <TextBlock.RenderTransform>
-                                                        <TranslateTransform X="-0.5"/>
-                                                    </TextBlock.RenderTransform>
-                                                </TextBlock>
-                                            </Border>
-
-                                            <Border x:Name="ClipMetricsBadge" Grid.Column="1"
-                                                    Style="{StaticResource MediaBadge}"
-                                                    HorizontalAlignment="Right"
-                                                    VerticalAlignment="Top">
-                                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                    <TextBlock Text="{x:Bind FpsText, Mode=OneWay}"
-                                                               Visibility="{x:Bind BadgeFpsVisibility, Mode=OneWay}"
-                                                               Style="{StaticResource MediaBadgeLabel}" Foreground="#B9C2D0"/>
-                                                    <TextBlock Text="·" Visibility="{x:Bind BadgeFpsVisibility, Mode=OneWay}"
-                                                               Style="{StaticResource MediaBadgeLabel}" Foreground="#B9C2D0"/>
-                                                    <TextBlock Text="{x:Bind SizeText, Mode=OneWay}"
-                                                               Style="{StaticResource MediaBadgeLabel}"/>
-                                                </StackPanel>
-                                            </Border>
-                                            <Border x:Name="ClipDurationBadge" Grid.ColumnSpan="2"
-                                                    Style="{StaticResource MediaBadge}"
-                                                    MinWidth="44"
-                                                    HorizontalAlignment="Right"
-                                                    VerticalAlignment="Bottom">
-                                                <TextBlock x:Name="ClipDurationLabel"
-                                                           Text="{x:Bind DurationText, Mode=OneWay}"
-                                                           Style="{StaticResource MediaBadgeLabel}"
-                                                           HorizontalAlignment="Center"
-                                                           FontSize="12.5"
-                                                           TextLineBounds="Full">
-                                                    <TextBlock.RenderTransform>
-                                                        <TranslateTransform X="-0.5" Y="-0.5"/>
-                                                    </TextBlock.RenderTransform>
-                                                </TextBlock>
-                                            </Border>
-                                        </Grid>
+                                        <Border x:Name="ClipDurationBadge" Style="{StaticResource MediaBadge}"
+                                                Margin="8" MinWidth="44"
+                                                HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                            <TextBlock Text="{x:Bind DurationText, Mode=OneWay}" Style="{StaticResource MediaBadgeLabel}"/>
+                                        </Border>
                                     </Grid>
 
-                                    <!-- Card Footer (timestamp + edit marker & resolution — never repeats badge label) -->
-                                    <Grid Grid.Row="1" Padding="12,8" ColumnSpacing="8">
+                                    <Grid Grid.Row="1" Padding="12,4,12,8" ColumnSpacing="8" RowSpacing="2">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-
-                                        <StackPanel VerticalAlignment="Center" Spacing="2">
-                                            <TextBlock Text="{x:Bind CardTitleText, Mode=OneWay}"
-                                                       FontSize="13"
-                                                       FontWeight="Medium"
-                                                       Typography.NumeralAlignment="Tabular"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Foreground="{ThemeResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="{x:Bind ResolutionText, Mode=OneWay}"
-                                                       FontSize="11.5"
-                                                       Typography.NumeralAlignment="Tabular"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Foreground="{ThemeResource TextSecondaryBrush}"/>
-                                        </StackPanel>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{x:Bind CardTitleText, Mode=OneWay}" Style="{StaticResource CenteredLabel}"
+                                                   FontSize="{StaticResource BodyFontSize}" FontWeight="Medium"
+                                                   Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextPrimaryBrush}"/>
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                                                   Text="{x:Bind GalleryDetailsText, Mode=OneWay}"
+                                                   ToolTipService.ToolTip="{x:Bind GalleryDetailsText, Mode=OneWay}"
+                                                   Style="{StaticResource Caption}" LineHeight="16"
+                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
 
                                         <StackPanel Grid.Column="1"
                                                     Orientation="Horizontal"
@@ -359,7 +311,7 @@
                           HorizontalScrollMode="Disabled"
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
-                <Grid Padding="{StaticResource PageInsets}">
+                <Grid Padding="{StaticResource SettingsPageInsets}">
                     <StackPanel x:Name="SettingsContent"
                                 MaxWidth="720"
                                 HorizontalAlignment="Stretch"
@@ -845,11 +797,7 @@
                             Click="ViewerBackButton_Click">
                         <TextBlock x:Name="ViewerBackLabel"
                                    Text="back to gallery"
-                                   Style="{StaticResource ToolbarLabel}">
-                            <TextBlock.RenderTransform>
-                                <TranslateTransform Y="-2.5"/>
-                            </TextBlock.RenderTransform>
-                        </TextBlock>
+                                   Style="{StaticResource ToolbarLabel}"/>
                     </Button>
 
                     <Grid x:Name="ViewerMetadata"
@@ -865,7 +813,7 @@
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 Height="28"
-                                Padding="10,4,11,4"
+                                Padding="10,4"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="ViewerCategoryText"
                                        Text="desktop"
@@ -897,7 +845,7 @@
                                 Click="ViewerEditButton_Click">
                             <TextBlock x:Name="ViewerEditText"
                                        Text="edit"
-                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerOpenFolderButton"
                                 Style="{StaticResource BaseButtonStyle}"
@@ -908,7 +856,7 @@
                                 Click="ViewerOpenFolderButton_Click">
                             <TextBlock x:Name="ViewerFolderText"
                                        Text="show in folder"
-                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerDeleteButton"
                                 AutomationProperties.Name="delete"
@@ -920,7 +868,7 @@
                                 Click="ConfirmDeleteButton_Click">
                             <TextBlock x:Name="ViewerDeleteText"
                                        Text="delete"
-                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -973,10 +921,10 @@
                                 </Grid>
                             </Button>
 
-                            <Grid x:Name="TrimStartSlot" Grid.Column="1" Height="30" VerticalAlignment="Center">
+                            <Grid x:Name="TrimStartSlot" Grid.Column="1" Height="{StaticResource EditorValueHeight}" VerticalAlignment="Center">
                                 <TextBlock x:Name="TrimStartText"
                                            Text="0:00.0"
-                                           Style="{StaticResource EditorValueLabel}"
+                                           Style="{StaticResource CompactValueLabel}"
                                            Foreground="{ThemeResource TextPrimaryBrush}"/>
                             </Grid>
 
@@ -1037,10 +985,10 @@
                                 </Border>
                             </Grid>
 
-                            <Grid x:Name="TrimEndSlot" Grid.Column="3" Height="30" VerticalAlignment="Center">
+                            <Grid x:Name="TrimEndSlot" Grid.Column="3" Height="{StaticResource EditorValueHeight}" VerticalAlignment="Center">
                                 <TextBlock x:Name="TrimEndText"
                                            Text="0:00.0"
-                                           Style="{StaticResource EditorValueLabel}"
+                                           Style="{StaticResource CompactValueLabel}"
                                            Foreground="{ThemeResource TextPrimaryBrush}"/>
                             </Grid>
 
@@ -1049,12 +997,12 @@
                                     BorderBrush="{ThemeResource HairlineBrush}"
                                     BorderThickness="1"
                                     CornerRadius="4"
-                                    Height="28"
+                                    Height="{StaticResource EditorValueHeight}"
                                     Padding="8,0"
                                     VerticalAlignment="Center">
                                 <TextBlock x:Name="TrimDurationText"
                                            Text="0.0s"
-                                           Style="{StaticResource EditorValueLabel}"/>
+                                           Style="{StaticResource CompactValueLabel}"/>
                             </Border>
                         </Grid>
 
@@ -1129,13 +1077,13 @@
                                         BorderBrush="{ThemeResource HairlineBrush}"
                                         BorderThickness="1"
                                         CornerRadius="4"
-                                        Height="28"
+                                        Height="{StaticResource EditorValueHeight}"
                                         MinWidth="78"
                                         Padding="8,0"
                                         VerticalAlignment="Center">
                                     <TextBlock x:Name="CropInfoText"
                                                Text="—"
-                                               Style="{StaticResource EditorValueLabel}"/>
+                                               Style="{StaticResource CompactValueLabel}"/>
                                 </Border>
                             </StackPanel>
 
@@ -1166,7 +1114,7 @@
                                         CornerRadius="4"
                                         Click="EditResetButton_Click">
                                     <TextBlock Text="reset"
-                                               Style="{StaticResource ToolbarLabelWithoutDescenders}"
+                                               Style="{StaticResource ToolbarLabel}"
                                                FontSize="{StaticResource CaptionFontSize}"/>
                                 </Button>
                                 <Button FontFamily="Segoe UI" x:Name="EditSaveCopyButton"
@@ -1182,11 +1130,7 @@
                                                Text="save copy"
                                                Style="{StaticResource ToolbarLabel}"
                                                FontSize="{StaticResource CaptionFontSize}"
-                                               FontWeight="SemiBold">
-                                        <TextBlock.RenderTransform>
-                                            <TranslateTransform Y="-3"/>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
+                                               FontWeight="SemiBold"/>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -1198,10 +1142,8 @@
                       Grid.Row="1"
                       SizeChanged="PlayerViewport_SizeChanged">
                     <Border x:Name="PlayerCard"
-                            Background="{ThemeResource SurfaceElevatedBrush}"
+                            Background="{ThemeResource ViewerMatteBrush}"
                             CornerRadius="8"
-                            BorderBrush="{ThemeResource SurfaceBorderBrush}"
-                            BorderThickness="1"
                             VerticalAlignment="Center"
                             HorizontalAlignment="Center">
                         <Grid x:Name="InlinePlayerHost">
@@ -1240,17 +1182,13 @@
                     BorderThickness="1"
                     CornerRadius="4"
                     MinHeight="26"
-                    Padding="10,4,11,4"
+                    Padding="10,4"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     IsHitTestVisible="False">
                 <TextBlock x:Name="StatusHeadline"
                            Text="stopped"
-                           Style="{StaticResource PillLabel}">
-                    <TextBlock.RenderTransform>
-                        <TranslateTransform X="0.5"/>
-                    </TextBlock.RenderTransform>
-                </TextBlock>
+                           Style="{StaticResource PillLabel}"/>
             </Border>
 
             <!-- Center: Horizontal Fluent 2.0 Selector Switcher -->
@@ -1276,7 +1214,7 @@
                                 Click="NavHomeButton_Click">
                             <TextBlock x:Name="NavHomeText"
                                        Text="home"
-                                       Style="{StaticResource ToolbarLabelWithoutDescenders}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
 
                         <Button FontFamily="Segoe UI" x:Name="NavSettingsButton"
@@ -1344,7 +1282,7 @@
             <InfoBar FontFamily="Segoe UI" x:Name="StatusInfoBar"
                      Background="{ThemeResource FloatingSurfaceBrush}"
                      BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-                     CornerRadius="8" Margin="16,0,16,10"
+                     CornerRadius="8" Margin="16,0,16,12"
                      Visibility="Collapsed"
                      HorizontalAlignment="Center"
                      MaxWidth="560"
@@ -1378,39 +1316,30 @@
                 </InfoBar.ActionButton>
             </InfoBar>
 
-            <!-- FLOATING UNSAVED CHANGES BAR -->
-            <Border x:Name="PendingChangesFlyout"
-                    Background="{ThemeResource FloatingSurfaceBrush}"
-                    BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    MinHeight="48" Margin="16,0,16,10"
-                    HorizontalAlignment="Center"
-                    Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" Spacing="8" Padding="12,0" VerticalAlignment="Center">
-                    <TextBlock Text="unsaved changes"
-                               Style="{StaticResource ToolbarLabel}"
-                               FontWeight="Medium"
-                               Foreground="{ThemeResource TextPrimaryBrush}"/>
-                    <Button FontFamily="Segoe UI" x:Name="PendingDiscardButton"
-                            Style="{StaticResource BaseButtonStyle}"
-                            Height="28"
-                            MinHeight="28"
-                            CornerRadius="4"
-                            Padding="12,0"
-                            Content="discard"
-                            Click="PendingDiscardButton_Click"/>
-                    <Button FontFamily="Segoe UI" x:Name="PendingSaveButton"
-                            Style="{StaticResource AccentButtonStyle}"
-                            Height="28"
-                            MinHeight="28"
-                            CornerRadius="4"
-                            Padding="16,0"
-                            Content="save"
-                            Click="PendingSaveButton_Click"/>
-                </StackPanel>
-            </Border>
         </StackPanel>
+
+        <Border x:Name="PendingChangesFlyout" Grid.Row="1" Canvas.ZIndex="31"
+                Background="{ThemeResource FloatingSurfaceBrush}"
+                BorderBrush="{ThemeResource ControlElevationBorderBrush}" BorderThickness="1"
+                CornerRadius="{StaticResource CardRadius}" Padding="12,8" Margin="12,0,12,16"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="72"/>
+                    <ColumnDefinition Width="72"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="unsaved changes" Style="{StaticResource ToolbarLabel}"
+                           Margin="0,0,8,0" Foreground="{ThemeResource TextPrimaryBrush}"/>
+                <Button x:Name="PendingDiscardButton" Grid.Column="1"
+                        Style="{StaticResource BaseButtonStyle}" HorizontalAlignment="Stretch" Height="{StaticResource CommandHeight}" MinHeight="{StaticResource CommandHeight}"
+                        Content="discard" Click="PendingDiscardButton_Click"/>
+                <Button x:Name="PendingSaveButton" Grid.Column="2"
+                        Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Height="{StaticResource CommandHeight}" MinHeight="{StaticResource CommandHeight}"
+                        Padding="0" Content="save" Click="PendingSaveButton_Click"/>
+            </Grid>
+        </Border>
 
         <!-- Crisp 1px perimeter border framing the Acrylic window -->
         <Border IsHitTestVisible="False" Grid.RowSpan="2"

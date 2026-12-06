@@ -14,6 +14,7 @@
         <!-- ================================================================ -->
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="BgBrush" Color="#111317"/>
+            <SolidColorBrush x:Key="ViewerMatteBrush" Color="#181B21"/>
             <SolidColorBrush x:Key="HeaderBarBrush" Color="#14161B"/>
             <SolidColorBrush x:Key="FlyoutAcrylicBrush" Color="#1D2028"/>
             <SolidColorBrush x:Key="FloatingSurfaceBrush" Color="#1D2028"/>
@@ -171,6 +172,7 @@
         <!-- ================================================================ -->
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="BgBrush" Color="#F2F3F5"/>
+            <SolidColorBrush x:Key="ViewerMatteBrush" Color="#E5E8EE"/>
             <SolidColorBrush x:Key="HeaderBarBrush" Color="#F7F8FA"/>
             <SolidColorBrush x:Key="FlyoutAcrylicBrush" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="FloatingSurfaceBrush" Color="#FFFFFF"/>

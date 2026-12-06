@@ -64,7 +64,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (_sizeBytes == value) return;
             _sizeBytes = value;
-            Raise(nameof(SizeBytes), nameof(SizeText), nameof(MetaLineText));
+            Raise(nameof(SizeBytes), nameof(SizeText), nameof(MetaLineText), nameof(GalleryDetailsText));
         }
     }
 
@@ -86,7 +86,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (_videoWidth == value) return;
             _videoWidth = value;
-            Raise(nameof(VideoWidth), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText));
+            Raise(nameof(VideoWidth), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText), nameof(GalleryDetailsText));
         }
     }
 
@@ -97,7 +97,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (_videoHeight == value) return;
             _videoHeight = value;
-            Raise(nameof(VideoHeight), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText));
+            Raise(nameof(VideoHeight), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText), nameof(GalleryDetailsText));
         }
     }
 
@@ -108,7 +108,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (Math.Abs(_fps - value) < 0.01) return;
             _fps = value;
-            Raise(nameof(Fps), nameof(FpsText), nameof(QualityText), nameof(BadgeFpsVisibility), nameof(MetaLineText));
+            Raise(nameof(Fps), nameof(FpsText), nameof(QualityText), nameof(BadgeFpsVisibility), nameof(MetaLineText), nameof(GalleryDetailsText));
         }
     }
 
@@ -155,6 +155,14 @@ public sealed class ReplayItem : INotifyPropertyChanged
     public string ResolutionText => VideoWidth > 0 && VideoHeight > 0
         ? $"{VideoWidth}×{VideoHeight}"
         : (Fps > 0 ? $"{Fps:0} fps" : "video");
+
+    public string GalleryDetailsText => string.Join(" · ", new[]
+    {
+        BadgeCategory,
+        VideoWidth > 0 && VideoHeight > 0 ? ResolutionText : "",
+        FpsText,
+        SizeText,
+    }.Where(part => part.Length != 0));
 
     public string MetaLineText => VideoHeight > 0
         ? $"{DateText} · {VideoHeight}p"

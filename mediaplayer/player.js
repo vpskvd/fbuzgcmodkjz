@@ -49,12 +49,18 @@ function setPlaybackSpeed(rate) {
   }
 }
 
+function fitSpeedMenu() {
+  const available = speed.getBoundingClientRect().top - 16;
+  speedMenu.style.setProperty("--speed-menu-space", Math.max(0, available) + "px");
+}
+
 function openSpeedMenu() {
+  fitSpeedMenu();
   speedMenu.hidden = false;
   speed.setAttribute("aria-expanded", "true");
   const selected = speedMenu.querySelector('[aria-checked="true"]');
   selected.focus({ preventScroll: true });
-  selected.scrollIntoView({ block: "nearest" });
+  selected.scrollIntoView({ block: "nearest", container: "nearest" });
 }
 
 function closeSpeedMenu(restoreFocus = false) {
@@ -695,6 +701,19 @@ window.receiveCommand = function (cmd) {
           document.documentElement.style.setProperty("--accent", cmd.v);
         }
         break;
+      case "theme": {
+        const colors = {
+          matte: "--viewer-matte", surface: "--menu-surface", border: "--menu-border",
+          ink: "--menu-ink", hover: "--menu-hover", selected: "--speed-selected",
+          indicator: "--menu-indicator"
+        };
+        for (const [key, property] of Object.entries(colors)) {
+          if (typeof cmd[key] === "string" && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(cmd[key]))
+            document.documentElement.style.setProperty(property, cmd[key]);
+        }
+        speedMenu.style.colorScheme = cmd.light ? "light" : "dark";
+        break;
+      }
       case "editMode":
         setEditMode(!!cmd.on);
         break;
@@ -866,6 +885,7 @@ function postCrop() {
 }
 
 window.addEventListener("resize", () => {
+  if (!speedMenu.hidden) fitSpeedMenu();
   if (editMode) syncCropLayout();
 });
 

@@ -41,23 +41,12 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+    <!-- Shared single-line baseline and side bearings for command text. -->
     <Style x:Key="ToolbarLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}"/>
         <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="TextLineBounds" Value="TrimToCapHeight"/>
         <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
-        <Setter Property="RenderTransform">
-            <Setter.Value>
-                <TranslateTransform Y="-2"/>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="ToolbarLabelWithoutDescenders" TargetType="TextBlock" BasedOn="{StaticResource ToolbarLabel}">
-        <Setter Property="RenderTransform">
-            <Setter.Value>
-                <TranslateTransform Y="-1"/>
-            </Setter.Value>
-        </Setter>
     </Style>
 
     <Style x:Key="CenteredCaption" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
@@ -72,8 +61,8 @@
         <Setter Property="BorderBrush" Value="{StaticResource MediaBadgeEdgeBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="5"/>
-        <Setter Property="MinHeight" Value="24"/>
-        <Setter Property="Padding" Value="8,3"/>
+        <Setter Property="MinHeight" Value="{StaticResource NumericBadgeHeight}"/>
+        <Setter Property="Padding" Value="8,0"/>
     </Style>
 
     <Style x:Key="PillLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
@@ -84,19 +73,18 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
 
-    <Style x:Key="MediaBadgeLabel" TargetType="TextBlock" BasedOn="{StaticResource PillLabel}">
-        <Setter Property="Foreground" Value="{StaticResource MediaPillForegroundBrush}"/>
-    </Style>
-
-    <Style x:Key="EditorValueLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
-        <Setter Property="Margin" Value="0,2,0,0"/>
+    <Style x:Key="CompactValueLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
         <Setter Property="TextAlignment" Value="Center"/>
         <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
-        <Setter Property="RenderTransform">
-            <Setter.Value>
-                <TranslateTransform Y="0.5"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="TextLineBounds" Value="Full"/>
+        <Setter Property="LineHeight" Value="{StaticResource NumericBadgeLineHeight}"/>
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    </Style>
+
+    <Style x:Key="MediaBadgeLabel" TargetType="TextBlock" BasedOn="{StaticResource CompactValueLabel}">
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Foreground" Value="{StaticResource MediaPillForegroundBrush}"/>
+        <Setter Property="MaxLines" Value="1"/>
     </Style>
 
     <!-- ================================================================== -->
@@ -127,28 +115,28 @@
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
@@ -172,6 +160,7 @@
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          TextLineBounds="TrimToCapHeight"
                                           FontFamily="{TemplateBinding FontFamily}"
                                           FontSize="{TemplateBinding FontSize}"
                                           FontWeight="{TemplateBinding FontWeight}"
@@ -210,28 +199,28 @@
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
@@ -255,6 +244,7 @@
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          TextLineBounds="TrimToCapHeight"
                                           FontFamily="{TemplateBinding FontFamily}"
                                           FontSize="{TemplateBinding FontSize}"
                                           FontWeight="{TemplateBinding FontWeight}"
@@ -307,28 +297,28 @@
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
@@ -352,6 +342,7 @@
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           ContentTransitions="{TemplateBinding ContentTransitions}"
+                                          TextLineBounds="TrimToCapHeight"
                                           FontFamily="{TemplateBinding FontFamily}"
                                           FontSize="{TemplateBinding FontSize}"
                                           FontWeight="{TemplateBinding FontWeight}"
@@ -426,19 +417,19 @@
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.255" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.155" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
@@ -714,26 +705,26 @@
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="Transparent"/>
                                         </ObjectAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12"/>
                                         </DoubleAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
-                                            <LinearColorKeyFrame KeyTime="0:0:0.245" Value="{ThemeResource ToggleSwitchStrokeOffPointerOver}"/>
+                                            <LinearColorKeyFrame KeyTime="0:0:0.140" Value="{ThemeResource ToggleSwitchStrokeOffPointerOver}"/>
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
-                                            <LinearColorKeyFrame KeyTime="0:0:0.245" Value="{ThemeResource ToggleSwitchFillOffPointerOver}"/>
+                                            <LinearColorKeyFrame KeyTime="0:0:0.140" Value="{ThemeResource ToggleSwitchFillOffPointerOver}"/>
                                         </ColorAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Fill">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOffPointerOver}"/>
@@ -748,16 +739,16 @@
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchStrokeOnPointerOver}"/>
                                         </ObjectAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
                                         </DoubleAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
@@ -770,10 +761,10 @@
                                     </VisualState.Setters>
                                     <Storyboard>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
-                                            <LinearColorKeyFrame KeyTime="0:0:0.245" Value="{ThemeResource ToggleSwitchStrokeOffPressed}"/>
+                                            <LinearColorKeyFrame KeyTime="0:0:0.140" Value="{ThemeResource ToggleSwitchStrokeOffPressed}"/>
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
-                                            <LinearColorKeyFrame KeyTime="0:0:0.245" Value="{ThemeResource ToggleSwitchFillOffPressed}"/>
+                                            <LinearColorKeyFrame KeyTime="0:0:0.140" Value="{ThemeResource ToggleSwitchFillOffPressed}"/>
                                         </ColorAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Fill">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchFillOnPressed}"/>
@@ -788,26 +779,26 @@
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOnPressed}"/>
                                         </ObjectAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="17"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="17"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="17"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="17"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
-                                            <SplineDoubleKeyFrame KeyTime="0:0:0.245" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
+                                            <SplineDoubleKeyFrame KeyTime="0:0:0.140" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14"/>
                                         </DoubleAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <Storyboard>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
-                                            <LinearColorKeyFrame KeyTime="0:0:0.245" Value="{ThemeResource ToggleSwitchStrokeOffDisabled}"/>
+                                            <LinearColorKeyFrame KeyTime="0:0:0.140" Value="{ThemeResource ToggleSwitchStrokeOffDisabled}"/>
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
-                                            <LinearColorKeyFrame KeyTime="0:0:0.245" Value="{ThemeResource ToggleSwitchFillOffDisabled}"/>
+                                            <LinearColorKeyFrame KeyTime="0:0:0.140" Value="{ThemeResource ToggleSwitchFillOffDisabled}"/>
                                         </ColorAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Fill">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchFillOnDisabled}"/>
@@ -830,16 +821,16 @@
                                         <Storyboard>
                                             <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobCurrentToOnOffset}"/>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                             </DoubleAnimationUsingKeyFrames>
                                         </Storyboard>
                                     </VisualTransition>
@@ -860,13 +851,13 @@
                                         <Storyboard>
                                             <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobCurrentToOffOffset}"/>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                             </DoubleAnimationUsingKeyFrames>
                                         </Storyboard>
                                     </VisualTransition>
@@ -879,16 +870,16 @@
                                         <Storyboard>
                                             <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobOffToOnOffset}"/>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                             </DoubleAnimationUsingKeyFrames>
                                             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
-                                                <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                             </DoubleAnimationUsingKeyFrames>
                                         </Storyboard>
                                     </VisualTransition>
@@ -899,16 +890,16 @@
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="KnobTranslateTransform" Storyboard.TargetProperty="X" To="20" Duration="0"/>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="1"/>
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="1"/>
                                         </DoubleAnimationUsingKeyFrames>
                                         <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.245" Value="0"/>
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.140" Value="0"/>
                                         </DoubleAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
