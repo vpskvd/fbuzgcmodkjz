@@ -87,6 +87,7 @@ public partial class MainWindow : Window
     private static readonly Vector2 MotionEaseEnd = new(0.25f, 1);
 
     private ReplayLibrary _library = null!;
+    private ScrollViewer? _galleryScrollViewer;
     private DispatcherTimer? _infoBarTimer;
     private Storyboard? _infoBarMotion;
     private bool _infoBarClosing;
@@ -227,6 +228,8 @@ public partial class MainWindow : Window
         UpdateHeroSummary();
 
         GalleryGrid.ItemsSource = _library.Items;
+        CategoryFilterScroller.AddHandler(UIElement.PointerWheelChangedEvent,
+            new PointerEventHandler(CategoryFilterScroller_PointerWheelChanged), handledEventsToo: true);
         GalleryGrid.ContainerContentChanging += GalleryGrid_ContainerContentChanging;
         _library.Items.CollectionChanged += (_, _) =>
         {
@@ -1120,8 +1123,8 @@ public partial class MainWindow : Window
         var filters = _library.GetCategoryFilters();
         string active = _library.ActiveFilter;
         var resources = Application.Current.Resources;
-        var activeStyle = (Style)resources["FilterActiveButtonStyle"];
-        var baseStyle = (Style)resources["BaseButtonStyle"];
+        var activeStyle = (Style)resources["GallerySelectedFilterButtonStyle"];
+        var baseStyle = (Style)resources["GalleryFilterButtonStyle"];
 
         bool structureMatches = CategoryFilterBar.Children.Count == filters.Count;
         if (structureMatches)
@@ -1151,29 +1154,19 @@ public partial class MainWindow : Window
         }
 
         CategoryFilterBar.Children.Clear();
-        var labelStyle = (Style)resources["PillLabel"];
-        var height = (double)resources["GalleryFilterHeight"];
-        var padding = (Thickness)resources["GalleryFilterPadding"];
         foreach (var f in filters)
         {
             bool isSelected = string.Equals(f.Name, active, StringComparison.OrdinalIgnoreCase);
-            var content = new StackPanel
+            var label = new TextBlock
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = (double)resources["SpacingXS"],
+                Style = (Style)resources["PillLabel"],
+                Text = f.Count > 0 ? $"{f.Label}\u2002{f.Count}" : f.Label,
             };
-            content.Children.Add(new TextBlock { Text = f.Label, Style = labelStyle, MaxWidth = 128 });
-            if (f.Count > 0)
-                content.Children.Add(new TextBlock { Text = f.Count.ToString(CultureInfo.CurrentCulture), Style = labelStyle });
             var btn = new Button
             {
                 Style = isSelected ? activeStyle : baseStyle,
-                Content = content,
+                Content = label,
                 Tag = f,
-                Height = height,
-                MinHeight = height,
-                Padding = padding,
-                CornerRadius = new CornerRadius(4),
             };
             ToolTipService.SetToolTip(btn, f.Name);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn,
@@ -1181,6 +1174,40 @@ public partial class MainWindow : Window
             btn.Click += (_, _) => SwitchGalleryFilter(f.Name);
             CategoryFilterBar.Children.Add(btn);
         }
+    }
+
+    private static readonly ScrollingScrollOptions GalleryWheelScrollOptions =
+        new(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
+    private const double GalleryDipsPerWheelUnit = 96.0 / 120;
+
+    private void CategoryFilterScroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        var wheel = e.GetCurrentPoint(CategoryFilterScroller).Properties;
+        bool shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0 ||
+            (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) &
+                Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        if (RouteGalleryWheel(wheel.MouseWheelDelta, wheel.IsHorizontalMouseWheel, shift))
+            e.Handled = true;
+    }
+
+    private bool RouteGalleryWheel(int delta, bool horizontal, bool shift)
+    {
+        if (TryScrollGalleryFilters(delta, horizontal, shift)) return true;
+        if (delta == 0 || shift || horizontal || _galleryScrollViewer is not { } gallery) return false;
+
+        double offset = Math.Clamp(gallery.VerticalOffset - delta * GalleryDipsPerWheelUnit, 0, gallery.ScrollableHeight);
+        gallery.ChangeView(null, offset, null, disableAnimation: true);
+        return true;
+    }
+
+    private bool TryScrollGalleryFilters(int delta, bool horizontal, bool shift)
+    {
+        if (delta == 0 || (!horizontal && !shift) || CategoryFilterScroller.ScrollableWidth < 1)
+            return false;
+
+        CategoryFilterScroller.ScrollBy((horizontal ? delta : -delta) * GalleryDipsPerWheelUnit,
+            0, GalleryWheelScrollOptions);
+        return true;
     }
 
     private void SwitchGalleryFilter(string filterName)
@@ -1209,7 +1236,10 @@ public partial class MainWindow : Window
     private void GalleryGrid_Loaded(object sender, RoutedEventArgs e)
     {
         if (FindVisualChildByName<ScrollViewer>(GalleryGrid, "ScrollViewer") is { } scroller)
+        {
+            _galleryScrollViewer = scroller;
             scroller.Style = SettingsPage.Style;
+        }
         UpdateGalleryColumns();
     }
 
@@ -1316,6 +1346,7 @@ public partial class MainWindow : Window
         ViewerPoster.Source = null;
         ViewerPoster.Visibility = Visibility.Collapsed;
         ViewerCategoryText.Text = item.BadgeCategory;
+        ToolTipService.SetToolTip(ViewerCategoryPill, item.Category);
         ViewerMetaText.Text = $"{item.MetaLineText} · {item.SizeText}";
 
         NavigateTo(ViewerPage);
@@ -2509,6 +2540,7 @@ public partial class MainWindow : Window
                 RequestedTheme = RootGrid.ActualTheme,
                 Title = "game capture uses windows graphics capture",
                 Content = "dxgi captures an entire display. windows graphics capture can isolate a game window.",
+                CloseButtonStyle = (Style)Application.Current.Resources["PlainTextButtonStyle"],
                 CloseButtonText = "got it",
                 XamlRoot = RootGrid.XamlRoot
             }.ShowAsync();
@@ -2519,6 +2551,8 @@ public partial class MainWindow : Window
 
     private async void ManageGamesButton_Click(object sender, RoutedEventArgs e)
     {
+        var resources = Application.Current.Resources;
+        var commandButtonStyle = (Style)resources["PlainTextButtonStyle"];
         var container = new StackPanel { Spacing = 12 };
         var listPanel = new StackPanel { Spacing = 8 };
         var rulesScroll = new ScrollViewer { MaxHeight = 180, Content = listPanel };
@@ -2562,7 +2596,9 @@ public partial class MainWindow : Window
                 var removeBtn = new Button
                 {
                     Content = "remove",
+                    Style = commandButtonStyle,
                     Height = 28,
+                    MinHeight = 28,
                     Padding = new Thickness(12, 0, 12, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     CornerRadius = new CornerRadius(6),
@@ -2605,7 +2641,7 @@ public partial class MainWindow : Window
             errText.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        var browseBtn = new Button { Content = "browse .exe...", CornerRadius = new CornerRadius(6) };
+        var browseBtn = new Button { Content = "browse .exe...", Style = commandButtonStyle, CornerRadius = new CornerRadius(6) };
         browseBtn.Click += async (_, _) =>
         {
             try
@@ -2627,7 +2663,8 @@ public partial class MainWindow : Window
         var addBtn = new Button
         {
             Content = "add rule",
-            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+            Style = (Style)resources["AccentButtonStyle"],
+            ContentTemplate = (DataTemplate)resources["OpticalButtonTextTemplate"],
             Height = 32,
             MinHeight = 32
         };
@@ -2675,6 +2712,7 @@ public partial class MainWindow : Window
             RequestedTheme = RootGrid.ActualTheme,
             Title = "custom games",
             Content = container,
+            CloseButtonStyle = commandButtonStyle,
             CloseButtonText = "done",
             XamlRoot = RootGrid.XamlRoot
         }.ShowAsync();

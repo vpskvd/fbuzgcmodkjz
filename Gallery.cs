@@ -16,7 +16,7 @@ namespace InstantReplay;
 
 public sealed record CategoryFilter(string Name, int Count)
 {
-    public string Label { get; init; } = GameCategoryLabels.GetFilterLabel(Name);
+    public string Label { get; init; } = GameCategoryLabels.GetShortLabel(Name);
 }
 
 public sealed class ReplayItem : INotifyPropertyChanged
@@ -33,6 +33,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         FolderPath = folderPath;
         VideoPath = videoPath;
         Category = string.IsNullOrWhiteSpace(category) ? "desktop" : category.ToLowerInvariant();
+        BadgeCategory = GameCategoryLabels.GetShortLabel(Category);
         Created = created;
         _sizeBytes = sizeBytes;
     }
@@ -42,7 +43,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
     public string FolderPath { get; }
     public string VideoPath { get; }
     public string Category { get; }
-    public string BadgeCategory => FormatCategoryLabel(Category);
+    public string BadgeCategory { get; }
     public DateTime Created { get; }
     public string ThumbPath => ReplayLibrary.ThumbnailPathFor(VideoPath);
 
@@ -57,7 +58,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (_sizeBytes == value) return;
             _sizeBytes = value;
-            Raise(nameof(SizeBytes), nameof(SizeText), nameof(MetaLineText), nameof(GalleryDetailsText));
+            Raise(nameof(SizeBytes), nameof(SizeText), nameof(MetaLineText), nameof(GalleryDetailsText), nameof(FullGalleryDetailsText));
         }
     }
 
@@ -79,7 +80,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (_videoWidth == value) return;
             _videoWidth = value;
-            Raise(nameof(VideoWidth), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText), nameof(GalleryDetailsText));
+            Raise(nameof(VideoWidth), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText), nameof(GalleryDetailsText), nameof(FullGalleryDetailsText));
         }
     }
 
@@ -90,7 +91,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (_videoHeight == value) return;
             _videoHeight = value;
-            Raise(nameof(VideoHeight), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText), nameof(GalleryDetailsText));
+            Raise(nameof(VideoHeight), nameof(QualityText), nameof(MetaLineText), nameof(ResolutionText), nameof(GalleryDetailsText), nameof(FullGalleryDetailsText));
         }
     }
 
@@ -101,7 +102,7 @@ public sealed class ReplayItem : INotifyPropertyChanged
         {
             if (Math.Abs(_fps - value) < 0.01) return;
             _fps = value;
-            Raise(nameof(Fps), nameof(FpsText), nameof(QualityText), nameof(BadgeFpsVisibility), nameof(MetaLineText), nameof(GalleryDetailsText));
+            Raise(nameof(Fps), nameof(FpsText), nameof(QualityText), nameof(BadgeFpsVisibility), nameof(MetaLineText), nameof(GalleryDetailsText), nameof(FullGalleryDetailsText));
         }
     }
 
@@ -149,9 +150,12 @@ public sealed class ReplayItem : INotifyPropertyChanged
         ? $"{VideoWidth}×{VideoHeight}"
         : (Fps > 0 ? $"{Fps:0} fps" : "video");
 
-    public string GalleryDetailsText => string.Join(" · ", new[]
+    public string GalleryDetailsText => FormatGalleryDetails(BadgeCategory);
+    public string FullGalleryDetailsText => FormatGalleryDetails(Category);
+
+    private string FormatGalleryDetails(string category) => string.Join(" · ", new[]
     {
-        BadgeCategory,
+        category,
         VideoWidth > 0 && VideoHeight > 0 ? ResolutionText : "",
         FpsText,
         SizeText,
@@ -165,27 +169,6 @@ public sealed class ReplayItem : INotifyPropertyChanged
     {
         string display = category.Trim().ToLowerInvariant();
         return string.IsNullOrWhiteSpace(display) ? "desktop" : display;
-    }
-
-    internal static string FormatCategoryLabel(string category)
-    {
-        string c = FormatCategory(category);
-        return c switch
-        {
-            "counter-strike global offensive" or "counter-strike: global offensive" => "cs:go",
-            "counter-strike 2" => "cs2",
-            "counter-strike source" => "cs:s",
-            "grand theft auto v" or "grand theft auto 5" => "gta v",
-            "playerunknown's battlegrounds" or "pubg battlegrounds" => "pubg",
-            "tom clancy's rainbow six siege" or "rainbow six siege" => "r6 siege",
-            "league of legends" => "lol",
-            "escape from tarkov" => "tarkov",
-            "red dead redemption 2" => "rdr2",
-            "world of warcraft" => "wow",
-            "call of duty modern warfare" => "cod mw",
-            "dead by daylight" => "dbd",
-            _ => c
-        };
     }
 
     private static string FormatSize(long bytes)
@@ -266,14 +249,15 @@ public sealed class ReplayLibrary
             list.Add(new(kv.Key.ToLowerInvariant(), kv.Value));
         }
 
-        var repeatedLabels = list.GroupBy(f => f.Label, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1).Select(group => group.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var repeatedLabels = list.ToLookup(f => f.Label, StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < list.Count; i++)
         {
             var filter = list[i];
-            if (repeatedLabels.Contains(filter.Label))
-                list[i] = filter with { Label = GameCategoryLabels.Disambiguate(filter.Name, filter.Label) };
+            if (repeatedLabels[filter.Label].Count() > 1)
+            {
+                var otherNames = repeatedLabels[filter.Label].Where(f => f != filter).Select(f => f.Name);
+                list[i] = filter with { Label = GameCategoryLabels.Disambiguate(filter.Name, filter.Label, otherNames) };
+            }
         }
         return list;
     }

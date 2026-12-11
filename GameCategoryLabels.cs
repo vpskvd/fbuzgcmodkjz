@@ -7,12 +7,45 @@ namespace InstantReplay;
 internal static partial class GameCategoryLabels
 {
     private const int MaxLabelLength = 8;
+    private const int MaxDistinctLabelLength = 14;
 
-    internal static string GetFilterLabel(string category)
+    private static readonly (string Series, string ShortName)[] NumberedSeries =
+    [
+        ("ace combat", "ac"), ("age of empires", "aoe"), ("anno", "anno"),
+        ("armored core", "ac"), ("battlefield", "bf"), ("civilization", "civ"),
+        ("company of heroes", "coh"), ("crusader kings", "ck"), ("dead space", "ds"),
+        ("devil may cry", "dmc"), ("dragon quest", "dq"), ("earth defense force", "edf"),
+        ("europa universalis", "eu"), ("fallout", "fo"), ("farming simulator", "fs"),
+        ("final fantasy", "ff"), ("five nights at freddy's", "fnaf"), ("gears of war", "gow"),
+        ("hearts of iron", "hoi"), ("just cause", "jc"), ("kerbal space program", "ksp"),
+        ("left 4 dead", "l4d"), ("life is strange", "lis"), ("mass effect", "me"),
+        ("metal gear solid", "mgs"), ("persona", "p"), ("resident evil", "re"),
+        ("saints row", "sr"), ("serious sam", "ss"), ("simcity", "sc"),
+        ("slay the spire", "sts"), ("state of decay", "sod"), ("street fighter", "sf"),
+        ("the sims", "ts"), ("the witcher", "tw"), ("tomb raider", "tr"),
+        ("torchlight", "tl"), ("unreal tournament", "ut"), ("watch dogs", "wd"),
+        ("wolfenstein", "wolf"), ("wrc", "wrc"), ("yakuza", "y"),
+    ];
+
+    internal static string GetShortLabel(string category)
     {
-        string name = ReplayItem.FormatCategoryLabel(category);
+        string name = ReplayItem.FormatCategory(category);
         string label = name switch
         {
+            "counter-strike global offensive" or "counter-strike: global offensive" => "cs:go",
+            "counter-strike 2" => "cs2",
+            "counter-strike source" or "counter-strike: source" => "cs:s",
+            "counter-strike nexon" => "cs nexon",
+            "grand theft auto v" or "grand theft auto 5" => "gta v",
+            "playerunknown's battlegrounds" or "pubg battlegrounds" => "pubg",
+            "tom clancy's rainbow six siege" or "rainbow six siege" => "r6 siege",
+            "rainbow six extraction" or "tom clancy's rainbow six extraction" => "r6 ext",
+            "league of legends" => "lol",
+            "escape from tarkov" => "tarkov",
+            "red dead redemption 2" => "rdr2",
+            "world of warcraft" => "wow",
+            "call of duty modern warfare" => "cod mw",
+            "dead by daylight" => "dbd",
             "grand theft auto v enhanced" or "grand theft auto 5 enhanced" or "gta v enhanced"
                 or "grand theft auto v legacy" or "grand theft auto 5 legacy" or "gta v legacy" => "gta v",
             "grand theft auto iii" or "grand theft auto 3" => "gta iii",
@@ -23,6 +56,7 @@ internal static partial class GameCategoryLabels
             "grand theft auto vice city" or "grand theft auto vice city - the definitive edition" => "gta vc",
             "zenless zone zero" => "zzz",
             "wuthering waves" => "wuwa",
+            "ace combat 7 skies unknown" => "ac7",
             "age of empires definitive edition" => "aoe de",
             "age of empires ii definitive edition" => "aoe2 de",
             "age of empires ii hd edition" => "aoe2 hd",
@@ -194,7 +228,85 @@ internal static partial class GameCategoryLabels
             "world of tanks" => "wot",
             "world of warcraft classic" => "wow cl",
             "world of warships" => "wows",
-            _ => name,
+            "american truck simulator" => "ats",
+            "batman arkham asylum - game of the year edition" => "baa",
+            "batman arkham city - game of the year edition" => "bac",
+            "batman arkham knight" => "bak",
+            "batman arkham origins" => "bao",
+            "batman arkham vr" => "arkhamvr",
+            "bioshock infinite" => "bs inf",
+            "bioshock 2 remastered" => "bs2r",
+            "bioshock remastered" => "bsr",
+            "call of juarez gunslinger" => "coj g",
+            "command & conquer red alert 2 and yuri’s revenge" or "command & conquer red alert 2 and yuri's revenge" => "ra2 yr",
+            "command & conquer red alert 3" => "ra3",
+            "command & conquer remastered collection" => "c&c rem",
+            "command & conquer tiberian sun and firestorm" => "c&c ts",
+            "command & conquer 3 kane's wrath" => "c&c3 kw",
+            "command & conquer 3 tiberium wars" => "c&c3 tw",
+            "company of heroes" => "coh",
+            "crusader kings" => "ck",
+            "deus ex human revolution - director's cut" => "de hr dc",
+            "deus ex mankind divided" => "de md",
+            "dishonored" => "dh",
+            "dishonored 2" => "dh2",
+            "dishonored death of the outsider" => "dh doto",
+            "dragon's dogma 2" => "dd2",
+            "dyson sphere program" => "dsp",
+            "elite dangerous" => "elite d",
+            "euro truck simulator" => "ets",
+            "euro truck simulator 2" => "ets2",
+            "fallout 3 game of the year edition" => "fo3",
+            "fallout 4 vr" => "fo4 vr",
+            "fallout a post nuclear role playing game" => "fo1",
+            "fallout new vegas" => "fnv",
+            "five nights at freddy's" => "fnaf",
+            "five nights at freddy's help wanted" => "fnaf hw",
+            "five nights at freddy's help wanted 2" => "fnaf hw2",
+            "five nights at freddy's security breach" => "fnaf sb",
+            "five nights at freddy's sister location" => "fnaf sl",
+            "hades ii" => "hades 2",
+            "hogwarts legacy" => "hogwarts",
+            "kerbal space program" => "ksp",
+            "kingdom come deliverance" => "kcd",
+            "kingdom come deliverance ii" => "kcd2",
+            "life is strange" => "lis",
+            "life is strange before the storm" => "lis bts",
+            "life is strange double exposure" => "lis de",
+            "life is strange true colors" => "lis tc",
+            "magic the gathering arena" => "mtga",
+            "mass effect" => "me",
+            "mass effect andromeda - deluxe edition" => "me a",
+            "mass effect legendary edition" => "me le",
+            "microsoft flight simulator" => "msfs",
+            "microsoft flight simulator 2024" => "msfs2024",
+            "middle-earth shadow of mordor" => "som",
+            "middle-earth shadow of war" => "sow",
+            "no man's sky" => "nms",
+            "ori and the blind forest" => "ori bf",
+            "ori and the will of the wisps" => "ori wotw",
+            "plants vs. zombies" => "pvz",
+            "plants vs. zombies garden warfare 2 - deluxe edition" => "pvz gw2",
+            "prince of persia the lost crown" => "pop tlc",
+            "prince of persia the sands of time" => "pop sot",
+            "project zomboid" => "pz",
+            "sid meier's civilization beyond earth" => "civ be",
+            "slay the spire" => "sts",
+            "the binding of isaac" => "tboi",
+            "the binding of isaac rebirth" => "tboi r",
+            "the walking dead the final season" => "twd tfs",
+            "the walking dead the telltale definitive series" => "twd tds",
+            "tiny tina's wonderlands" => "ttw",
+            "tomb raider i•ii•iii remastered" => "tr 1–3",
+            "tomb raider iv•v•vi remastered" => "tr 4–6",
+            "trackmania nations forever" => "tmnf",
+            "trackmania united forever" => "tmuf",
+            "warcraft iii reforged" => "wc3r",
+            "watch dogs" => "wd",
+            "watch dogs legion" => "wdl",
+            "wolfenstein the new order" => "wtno",
+            "wolfenstein ii the new colossus" => "w2 tnc",
+            _ => Fits(name) ? name : GetNumberedSeriesLabel(name) ?? name,
         };
         if (Fits(label)) return label;
 
@@ -205,27 +317,59 @@ internal static partial class GameCategoryLabels
             foreach (string word in words)
             {
                 if (word is "a" or "an" or "and" or "for" or "in" or "of" or "the" or "to") continue;
-                initials.Append(char.IsDigit(word[0]) || word is "ii" or "iii" or "iv" or "vi" or "vii" or "viii" or "ix" or "xi" or "xii" or "xiii" or "xiv" or "xv" or "xvi"
+                initials.Append(char.IsDigit(word[0]) || (word.Length > 1 && GetInstallmentNumber(word) != null)
                     ? word : StringInfo.GetNextTextElement(word));
             }
             if (initials.Length >= 2 && Fits(initials.ToString())) return initials.ToString();
         }
 
-        int[] positions = StringInfo.ParseCombiningCharacters(label);
-        return $"{label[..positions[MaxLabelLength - 1]].TrimEnd()}…";
+        return Truncate(label, MaxLabelLength);
     }
 
-    internal static string Disambiguate(string category, string label)
+    private static string? GetNumberedSeriesLabel(string name)
+    {
+        foreach (var (series, shortName) in NumberedSeries)
+        {
+            if (name.Length <= series.Length + 1 || name[series.Length] != ' ' ||
+                !name.StartsWith(series, StringComparison.Ordinal)) continue;
+            string? number = GetInstallmentNumber(name[(series.Length + 1)..]);
+            if (number != null) return shortName + number;
+        }
+        return null;
+    }
+
+    private static string? GetInstallmentNumber(string value) => value switch
+    {
+        "i" => "1", "ii" => "2", "iii" => "3", "iv" => "4", "v" => "5", "vi" => "6", "vii" => "7", "viii" => "8",
+        "ix" => "9", "x" => "10", "xi" => "11", "xii" => "12", "xiii" => "13", "xiv" => "14", "xv" => "15", "xvi" => "16",
+        _ => value.Length is > 0 and <= 4 && value.All(char.IsAsciiDigit) ? value : null,
+    };
+
+    internal static string Disambiguate(string category, string label, IEnumerable<string> otherCategories)
     {
         string name = ReplayItem.FormatCategory(category);
-        if (label != "gta v") return name;
+        if (label == "gta v")
+        {
+            if (name.EndsWith(" legacy", StringComparison.Ordinal)) return "gta v legacy";
+            if (name.EndsWith(" enhanced", StringComparison.Ordinal)) return "gta v enhanced";
+            return label;
+        }
 
-        if (name.EndsWith(" legacy", StringComparison.Ordinal)) return "gta v legacy";
-        if (name.EndsWith(" enhanced", StringComparison.Ordinal)) return "gta v enhanced";
-        return label;
+        var sharedWords = otherCategories.SelectMany(c => WordParts().Matches(c).Select(m => m.Value))
+            .ToHashSet(StringComparer.Ordinal);
+        string? qualifier = WordParts().Matches(name).Select(m => m.Value)
+            .FirstOrDefault(word => word.Length > 1 && !sharedWords.Contains(word));
+        return qualifier is null ? Truncate(name, MaxDistinctLabelLength)
+            : $"{label} {Truncate(qualifier, MaxDistinctLabelLength - StringInfo.ParseCombiningCharacters(label).Length - 1)}";
     }
 
     private static bool Fits(string label) => StringInfo.ParseCombiningCharacters(label).Length <= MaxLabelLength;
+
+    private static string Truncate(string value, int maxLength)
+    {
+        int[] positions = StringInfo.ParseCombiningCharacters(value);
+        return positions.Length <= maxLength ? value : $"{value[..positions[maxLength - 1]].TrimEnd()}…";
+    }
 
     [GeneratedRegex(@"[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*|\p{Nd}+")]
     private static partial Regex WordParts();

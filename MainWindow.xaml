@@ -152,12 +152,20 @@
                                     </Button>
                                 </Grid>
 
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                                              VerticalScrollBarVisibility="Disabled">
+                                <ScrollView x:Name="CategoryFilterScroller"
+                                            HorizontalScrollMode="Auto"
+                                            VerticalScrollMode="Disabled"
+                                            HorizontalScrollBarVisibility="Hidden"
+                                            VerticalScrollBarVisibility="Hidden"
+                                            IgnoredInputKinds="MouseWheel"
+                                            ZoomMode="Disabled"
+                                            IsTabStop="False"
+                                            AutomationProperties.Name="game filters"
+                                            AutomationProperties.HelpText="use shift and the mouse wheel to browse more games">
                                     <StackPanel x:Name="CategoryFilterBar"
                                                 Orientation="Horizontal"
                                                 Spacing="8"/>
-                                </ScrollViewer>
+                                </ScrollView>
                                 <Border x:Name="GalleryEmptyState"
                                         Visibility="Collapsed"
                                         Style="{StaticResource Card}"
@@ -258,7 +266,7 @@
                                                    Foreground="{ThemeResource TextPrimaryBrush}"/>
                                         <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
                                                    Text="{x:Bind GalleryDetailsText, Mode=OneWay}"
-                                                   ToolTipService.ToolTip="{x:Bind GalleryDetailsText, Mode=OneWay}"
+                                                   ToolTipService.ToolTip="{x:Bind FullGalleryDetailsText, Mode=OneWay}"
                                                    Style="{StaticResource Caption}" LineHeight="16"
                                                    TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
 
@@ -361,6 +369,7 @@
                                                     Style="{StaticResource SettingsInputButtonStyle}"
                                                     Padding="12,0"
                                                     Content="manage..."
+                                                    ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                                                     Click="ManageGamesButton_Click"/>
                                         </Grid>
                                     </local:SettingRow>
@@ -531,7 +540,7 @@
                                                                VerticalAlignment="Center"/>
                                                     <Button FontFamily="Segoe UI" x:Name="RefreshAudioAppsButton"
                                                             Grid.Column="1"
-                                                            Style="{StaticResource BaseButtonStyle}"
+                                                            Style="{StaticResource PlainTextButtonStyle}"
                                                             Height="26"
                                                             MinHeight="26"
                                                             Padding="10,0"
@@ -556,7 +565,7 @@
                                                              KeyDown="AddAudioAppBox_KeyDown"/>
                                                     <Button FontFamily="Segoe UI" x:Name="AddAudioAppButton"
                                                             Grid.Column="1"
-                                                            Style="{StaticResource BaseButtonStyle}"
+                                                            Style="{StaticResource PlainTextButtonStyle}"
                                                             Height="32"
                                                             MinHeight="32"
                                                             Padding="12,0"
@@ -796,7 +805,7 @@
                             Click="ViewerBackButton_Click">
                         <TextBlock x:Name="ViewerBackLabel"
                                    Text="back to gallery"
-                                   Style="{StaticResource ToolbarLabel}"/>
+                                   Style="{StaticResource ToolbarNavigationLabel}"/>
                     </Button>
 
                     <Grid x:Name="ViewerMetadata"
@@ -843,7 +852,7 @@
                                 Click="ViewerEditButton_Click">
                             <TextBlock x:Name="ViewerEditText"
                                        Text="edit"
-                                       Style="{StaticResource ToolbarActionLabel}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerOpenFolderButton"
                                 Style="{StaticResource BaseButtonStyle}"
@@ -853,7 +862,7 @@
                                 Click="ViewerOpenFolderButton_Click">
                             <TextBlock x:Name="ViewerFolderText"
                                        Text="show in folder"
-                                       Style="{StaticResource ToolbarActionLabel}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerDeleteButton"
                                 AutomationProperties.Name="delete"
@@ -865,7 +874,7 @@
                                 Click="ConfirmDeleteButton_Click">
                             <TextBlock x:Name="ViewerDeleteText"
                                        Text="delete"
-                                       Style="{StaticResource ToolbarActionLabel}"/>
+                                       Style="{StaticResource ToolbarLabel}"/>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -1016,6 +1025,7 @@
                                            Foreground="{ThemeResource TextTertiaryBrush}"/>
                                 <Button FontFamily="Segoe UI" x:Name="CropRatioFreeButton"
                                         Content="free"
+                                        ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                                         Tag="free"
                                         Height="28"
                                         MinHeight="28"
@@ -1027,6 +1037,7 @@
                                         Click="CropRatioButton_Click"/>
                                 <Button FontFamily="Segoe UI" x:Name="CropRatio169Button"
                                         Content="16:9"
+                                        ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                                         Tag="16:9"
                                         Height="28"
                                         MinHeight="28"
@@ -1038,6 +1049,7 @@
                                         Click="CropRatioButton_Click"/>
                                 <Button FontFamily="Segoe UI" x:Name="CropRatio43Button"
                                         Content="4:3"
+                                        ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                                         Tag="4:3"
                                         Height="28"
                                         MinHeight="28"
@@ -1049,6 +1061,7 @@
                                         Click="CropRatioButton_Click"/>
                                 <Button FontFamily="Segoe UI" x:Name="CropRatio916Button"
                                         Content="9:16"
+                                        ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                                         Tag="9:16"
                                         Height="28"
                                         MinHeight="28"
@@ -1060,6 +1073,7 @@
                                         Click="CropRatioButton_Click"/>
                                 <Button FontFamily="Segoe UI" x:Name="CropRatio11Button"
                                         Content="1:1"
+                                        ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                                         Tag="1:1"
                                         Height="28"
                                         MinHeight="28"
@@ -1095,7 +1109,7 @@
                                 <Button FontFamily="Segoe UI" x:Name="EditCancelExportButton"
                                         Visibility="Collapsed"
                                         Content="cancel"
-                                        Style="{StaticResource BaseButtonStyle}"
+                                        Style="{StaticResource PlainTextButtonStyle}"
                                         Height="28"
                                         MinHeight="28"
                                         Padding="12,0"
@@ -1309,7 +1323,8 @@
                      Title="webview2 runtime required"
                      Message="video playback requires the microsoft edge webview2 runtime.">
                 <InfoBar.ActionButton>
-                    <Button FontFamily="Segoe UI" Content="download webview2" Click="DownloadWebView2Button_Click"/>
+                    <Button Content="download webview2" Style="{StaticResource PlainTextButtonStyle}"
+                            Click="DownloadWebView2Button_Click"/>
                 </InfoBar.ActionButton>
             </InfoBar>
 
@@ -1330,10 +1345,11 @@
                 <TextBlock Text="unsaved changes" Style="{StaticResource ToolbarLabel}"
                            Margin="0,0,8,0" Foreground="{ThemeResource TextPrimaryBrush}"/>
                 <Button x:Name="PendingDiscardButton" Grid.Column="1"
-                        Style="{StaticResource BaseButtonStyle}" HorizontalAlignment="Stretch" Height="{StaticResource CommandHeight}" MinHeight="{StaticResource CommandHeight}"
+                        Style="{StaticResource PlainTextButtonStyle}" HorizontalAlignment="Stretch" Height="{StaticResource CommandHeight}" MinHeight="{StaticResource CommandHeight}"
                         Content="discard" Click="PendingDiscardButton_Click"/>
                 <Button x:Name="PendingSaveButton" Grid.Column="2"
                         Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Height="{StaticResource CommandHeight}" MinHeight="{StaticResource CommandHeight}"
+                        ContentTemplate="{StaticResource OpticalButtonTextTemplate}"
                         Padding="0" Content="save" Click="PendingSaveButton_Click"/>
             </Grid>
         </Border>

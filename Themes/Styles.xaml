@@ -45,14 +45,14 @@
     <Style x:Key="ToolbarLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}"/>
         <Setter Property="TextAlignment" Value="Center"/>
-        <Setter Property="TextLineBounds" Value="TrimToCapHeight"/>
-        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
+        <Setter Property="local:OpticalText.IsCentered" Value="True"/>
     </Style>
 
-    <Style x:Key="ToolbarActionLabel" TargetType="TextBlock" BasedOn="{StaticResource ToolbarLabel}">
-        <Setter Property="TextLineBounds" Value="Full"/>
-        <Setter Property="LineHeight" Value="{StaticResource CommandLineHeight}"/>
-        <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Style x:Key="ToolbarNavigationLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
+        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="TextLineBounds" Value="TrimToCapHeight"/>
+        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
     </Style>
 
     <Style x:Key="CenteredCaption" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
@@ -74,7 +74,8 @@
     <Style x:Key="PillLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="TextAlignment" Value="Center"/>
-        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
+        <Setter Property="TextLineBounds" Value="Full"/>
+        <Setter Property="local:OpticalText.IsCentered" Value="True"/>
         <Setter Property="MaxLines" Value="1"/>
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
@@ -96,6 +97,10 @@
     <!-- ================================================================== -->
     <!-- FLUENT 2.0 BUTTONS (non-sticky overlay layers, explicit Normal reset)-->
     <!-- ================================================================== -->
+    <DataTemplate x:Key="OpticalButtonTextTemplate">
+        <TextBlock Text="{Binding}" TextAlignment="Center" TextLineBounds="Full" UseLayoutRounding="False"
+                   local:OpticalText.IsCentered="True"/>
+    </DataTemplate>
     <Style x:Key="KeyboardFocusButtonStyle" TargetType="Button">
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
         <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource AccentIndicatorBrush}"/>
@@ -272,6 +277,10 @@
         </Setter>
     </Style>
 
+    <Style x:Key="PlainTextButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="ContentTemplate" Value="{StaticResource OpticalButtonTextTemplate}"/>
+    </Style>
+
     <Style x:Key="SettingsInputButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
         <Setter Property="Height" Value="32"/>
         <Setter Property="MinHeight" Value="32"/>
@@ -284,6 +293,18 @@
         <Setter Property="Foreground" Value="{ThemeResource AccentIndicatorBrush}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style x:Key="GalleryFilterButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="Height" Value="{StaticResource GalleryFilterHeight}"/>
+        <Setter Property="MinHeight" Value="{StaticResource GalleryFilterHeight}"/>
+        <Setter Property="Padding" Value="{StaticResource GalleryFilterPadding}"/>
+        <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}"/>
+    </Style>
+
+    <Style x:Key="GallerySelectedFilterButtonStyle" TargetType="Button" BasedOn="{StaticResource GalleryFilterButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource AccentDimBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
     </Style>
 
     <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
