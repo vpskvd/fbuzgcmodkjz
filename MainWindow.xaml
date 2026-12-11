@@ -10,8 +10,17 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="DesignRailColumn" Width="0"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <Grid x:Name="PagesHost" Grid.Row="1">
+        <Border x:Name="DesignRailHost" Grid.Row="1" Visibility="Collapsed"
+                Background="{ThemeResource HeaderBarBrush}"
+                BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,1,0"
+                Padding="12,16"/>
+
+        <Grid x:Name="PagesHost" Grid.Row="1" Grid.Column="1">
 
             <!-- Home uses one scrolling, virtualized list with the hero and filters in its header. -->
             <Grid x:Name="HomePage">
@@ -32,7 +41,11 @@
                             <Grid x:Name="HeroContainer">
                                 <Border x:Name="HeroCard" Style="{StaticResource Card}"
                                         Background="{ThemeResource HeroCardBrush}" Padding="20">
-                                    <Grid ColumnSpacing="20">
+                                    <Grid x:Name="ReplaySummaryGrid" ColumnSpacing="20">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
@@ -71,7 +84,7 @@
                                             </Grid>
                                         </StackPanel>
 
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <StackPanel x:Name="ReplayActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                             <Button FontFamily="Segoe UI" x:Name="SaveReplayButton"
                                                     AutomationProperties.Name="save replay"
                                                     Visibility="Collapsed"
@@ -139,19 +152,18 @@
                                              Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextTertiaryBrush}"/>
                                     </TextBlock>
 
-                                    <ComboBox x:Name="CategoryFilterCombo" Grid.Column="1" Width="160"
-                                              HorizontalAlignment="Left" VerticalAlignment="Center"
-                                              AutomationProperties.Name="filter clips by game"
-                                              ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                                              SelectionChanged="CategoryFilterCombo_SelectionChanged">
-                                        <ComboBox.ItemTemplate>
+                                    <local:GalleryFilterStrip x:Name="ReplayGroups" Grid.Column="1"
+                                                             VerticalAlignment="Center">
+                                        <local:GalleryFilterStrip.FilterTemplate>
                                             <DataTemplate>
-                                                <TextBlock Text="{Binding DisplayText}"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           ToolTipService.ToolTip="{Binding Name}"/>
+                                                <TextBlock Style="{StaticResource PillLabel}" MaxWidth="144">
+                                                    <Run Text="{Binding Label}" Foreground="{ThemeResource TextPrimaryBrush}"/>
+                                                    <Run Text="&#x2002;"/>
+                                                    <Run Text="{Binding CountText}" Foreground="{ThemeResource TextSecondaryBrush}"/>
+                                                </TextBlock>
                                             </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
+                                        </local:GalleryFilterStrip.FilterTemplate>
+                                    </local:GalleryFilterStrip>
 
                                     <Button FontFamily="Segoe UI" x:Name="OpenFolderButton" Grid.Column="2"
                                             Style="{StaticResource BaseButtonStyle}"
@@ -277,28 +289,14 @@
                                                     AutomationProperties.Name="show in file explorer"
                                                     Click="CardOpenFolderButton_Click"
                                                     ToolTipService.ToolTip="show in file explorer">
-                                                <Path Width="16" Height="16" Stretch="None"
-                                                      IsHitTestVisible="False"
-                                                      Stroke="{ThemeResource TextSecondaryBrush}"
-                                                      StrokeThickness="1.5"
-                                                      StrokeLineJoin="Round"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      VerticalAlignment="Center"
+                                                <Path Style="{StaticResource GalleryActionGlyphStyle}"
                                                       Data="M 2,4 Q 2,3 3,3 H 6.5 L 8,4.5 H 13 Q 14,4.5 14,5.5 V 12 Q 14,13 13,13 H 3 Q 2,13 2,12 Z"/>
                                             </Button>
                                             <Button FontFamily="Segoe UI" Style="{StaticResource MediaCardActionButtonStyle}"
                                                     AutomationProperties.Name="delete clip"
                                                     Click="CardDeleteButton_Click"
                                                     ToolTipService.ToolTip="delete clip">
-                                                <Path Width="16" Height="16" Stretch="None"
-                                                      IsHitTestVisible="False"
-                                                      Stroke="{ThemeResource TextSecondaryBrush}"
-                                                      StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round"
-                                                      VerticalAlignment="Center"
+                                                <Path Style="{StaticResource GalleryActionGlyphStyle}"
                                                       Data="M 2.5,4.5 H 13.5 M 6,4.5 V 3 Q 6,2 7,2 H 9 Q 10,2 10,3 V 4.5 M 4,4.5 V 13 Q 4,14 5,14 H 11 Q 12,14 12,13 V 4.5 M 6.5,7 V 11.5 M 9.5,7 V 11.5"/>
                                             </Button>
                                         </StackPanel>
@@ -652,6 +650,15 @@
                                                       OnContent=""
                                                       OffContent=""
                                                       Toggled="ThemeToggle_Changed"/>
+                                    </local:SettingRow>
+
+                                    <Rectangle Height="1" Fill="{ThemeResource HairlineBrush}"/>
+
+                                    <local:SettingRow Label="experimental design">
+                                        <ToggleSwitch x:Name="ExperimentalDesignToggle" HorizontalAlignment="Right"
+                                                      MinWidth="0" OnContent="" OffContent=""
+                                                      AutomationProperties.Name="experimental design"
+                                                      Toggled="ExperimentalDesignToggle_Changed"/>
                                     </local:SettingRow>
                                 </StackPanel>
                             </Border>
@@ -1171,7 +1178,7 @@
         <!-- ================================================================ -->
         <!-- TOP FULL-WIDTH HEADER BAR (solid surface, zero blur)             -->
         <!-- ================================================================ -->
-        <Grid x:Name="FloatingHeader" Grid.Row="0" SizeChanged="RootGrid_SizeChanged"
+        <Grid x:Name="FloatingHeader" Grid.Row="0" Grid.ColumnSpan="2" SizeChanged="RootGrid_SizeChanged"
               Height="52"
               Background="{ThemeResource HeaderBarBrush}"
               Padding="12,0"
@@ -1214,7 +1221,7 @@
                             Background="{ThemeResource NavActivePillBrush}"
                             BorderBrush="{ThemeResource NavActivePillBorderBrush}" BorderThickness="1"/>
 
-                    <StackPanel Orientation="Horizontal" Spacing="4">
+                    <StackPanel x:Name="DesignNavigationItems" Orientation="Horizontal" Spacing="4">
                         <Button FontFamily="Segoe UI" x:Name="NavHomeButton"
                                 AutomationProperties.Name="home"
                                 Width="92"
@@ -1237,6 +1244,9 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <TextBlock x:Name="DesignWindowTitle" Grid.Column="1" Text="instant replay"
+                       Style="{StaticResource SectionTitle}" VerticalAlignment="Center"
+                       Visibility="Collapsed" IsHitTestVisible="False"/>
 
             <!-- Right: Window Caption Buttons -->
             <StackPanel x:Name="WindowButtonsCapsule"
@@ -1277,11 +1287,11 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <Border Grid.Row="0" Height="1" VerticalAlignment="Bottom" Canvas.ZIndex="21"
+        <Border Grid.Row="0" Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" Canvas.ZIndex="21"
                 Background="{ThemeResource HairlineBrush}" IsHitTestVisible="False"/>
 
         <!-- Keep notifications above the page without changing its available height. -->
-        <StackPanel x:Name="BottomToastStack" Grid.Row="1"
+        <StackPanel x:Name="BottomToastStack" Grid.Row="1" Grid.Column="1"
                     Canvas.ZIndex="30"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
@@ -1329,7 +1339,7 @@
 
         </StackPanel>
 
-        <Border x:Name="PendingChangesFlyout" Grid.Row="1" Canvas.ZIndex="31"
+        <Border x:Name="PendingChangesFlyout" Grid.Row="1" Grid.Column="1" Canvas.ZIndex="31"
                 Background="{ThemeResource FloatingSurfaceBrush}"
                 BorderBrush="{ThemeResource ControlElevationBorderBrush}" BorderThickness="1"
                 CornerRadius="{StaticResource CardRadius}" Padding="12,8" Margin="12,0,12,16"
@@ -1354,7 +1364,7 @@
         </Border>
 
         <!-- Crisp 1px perimeter border framing the Acrylic window -->
-        <Border IsHitTestVisible="False" Grid.RowSpan="2"
+        <Border IsHitTestVisible="False" Grid.RowSpan="2" Grid.ColumnSpan="2"
                 BorderBrush="{ThemeResource WindowRimBorderBrush}"
                 BorderThickness="1"
                 Canvas.ZIndex="40"/>

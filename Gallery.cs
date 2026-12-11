@@ -17,7 +17,8 @@ namespace InstantReplay;
 public sealed record CategoryFilter(string Name, int Count)
 {
     public string Label { get; init; } = GameCategoryLabels.GetShortLabel(Name);
-    public string DisplayText => Count > 0 ? $"{Label} · {Count}" : Label;
+    public string CountText => Count.ToString(CultureInfo.CurrentCulture);
+    public string DisplayText => $"{Label}  {CountText}";
 }
 
 public sealed class ReplayItem : INotifyPropertyChanged
@@ -245,7 +246,7 @@ public sealed class ReplayLibrary
             list.Add(new("desktop", desktopCount));
 
         foreach (var kv in counts.Where(k => !string.Equals(k.Key, "desktop", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            .OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
         {
             list.Add(new(kv.Key.ToLowerInvariant(), kv.Value));
         }
@@ -277,6 +278,10 @@ public sealed class ReplayLibrary
 
     private void SyncFilteredItems()
     {
+        if (!string.Equals(_activeFilter, "all", StringComparison.OrdinalIgnoreCase) &&
+            !_allItems.Any(x => string.Equals(x.Category, _activeFilter, StringComparison.OrdinalIgnoreCase)))
+            _activeFilter = "all";
+
         List<ReplayItem> desired = string.Equals(_activeFilter, "all", StringComparison.OrdinalIgnoreCase)
             ? _allItems.ToList()
             : _allItems.Where(x => string.Equals(x.Category, _activeFilter, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -334,12 +339,6 @@ public sealed class ReplayLibrary
         }
 
         // If active filter category no longer exists, revert to "all"
-        if (!string.Equals(_activeFilter, "all", StringComparison.OrdinalIgnoreCase) &&
-            !_allItems.Any(x => string.Equals(x.Category, _activeFilter, StringComparison.OrdinalIgnoreCase)))
-        {
-            _activeFilter = "all";
-        }
-
         SyncFilteredItems();
     }
 
@@ -551,7 +550,7 @@ public sealed class ReplayLibrary
             });
             try { File.Delete(item.ThumbPath); } catch { }
             _allItems.Remove(item);
-            Items.Remove(item);
+            SyncFilteredItems();
             return true;
         }
         catch (Exception ex)

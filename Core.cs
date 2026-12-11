@@ -112,6 +112,7 @@ public sealed class Settings
     public bool RecordMicrophone { get; set; } = true;
     public bool DebugLogging { get; set; } = false;
     public bool DarkMode { get; set; } = true;
+    public bool ExperimentalDesign { get; set; }
 
     // Default hotkey: shift + s
     public uint HotkeyModifiers { get; set; } = 0x0004;

@@ -1,0 +1,27 @@
+/* Translucency is confined to the floating player controls. Media stays unfiltered. */
+body.experimental { --accent: var(--menu-indicator); }
+
+body.experimental #bar {
+  max-inline-size: 656px;
+  margin-inline: auto;
+  border-radius: 22px;
+  padding-inline: 12px;
+  --motion-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+body.experimental.player-glass #bar {
+  background: linear-gradient(180deg, rgb(0 0 0 / 47%), rgb(0 0 0 / 64%));
+  border-color: rgb(255 255 255 / 24%);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 32%), 0 8px 26px rgb(0 0 0 / 32%);
+}
+
+body.experimental #barScrim {
+  background: linear-gradient(transparent, rgb(0 0 0 / 35%));
+}
+
+body.experimental #speedMenu { border-radius: 14px; }
+body.experimental #bar .btn { border-radius: 10px; }
+
+@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  body.experimental #bar { background: var(--bar-surface); }
+}

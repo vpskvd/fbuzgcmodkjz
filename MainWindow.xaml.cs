@@ -182,6 +182,7 @@ public partial class MainWindow : Window
         _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(_hwnd));
         _dq = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _library = new ReplayLibrary(_dq);
+        ReplayGroups.FilterSelected += SwitchGalleryFilter;
         _currentPage = HomePage;
 
         ConfigureWindowChrome();
@@ -222,6 +223,7 @@ public partial class MainWindow : Window
         DebugToggle.IsOn = _settings.DebugLogging;
         AutoUpdateToggle.IsOn = _settings.AutoCheckUpdates;
         ThemeToggle.IsOn = _settings.DarkMode;
+        ExperimentalDesignToggle.IsOn = _settings.ExperimentalDesign;
         SaveLocationBox.Text = _settings.GetEffectiveSaveDestination();
         UpdateVersionText.Text = $"version {AppUpdater.CurrentVersionText}";
 
@@ -240,7 +242,7 @@ public partial class MainWindow : Window
         if (!RegisterHotkeyInternal(_settings.HotkeyModifiers, _settings.HotkeyVk))
             Logger.Warn($"could not register global hotkey {HotkeyDisplay.Format(_settings.HotkeyModifiers, _settings.HotkeyVk)}.");
 
-        ApplyAppTheme(_settings.DarkMode);
+        ApplyDesignMode();
         Chrome.ApplyBackdrop(this, _settings.DarkMode);
         SetupTrayIcon();
         RefreshAppBadge();
@@ -352,6 +354,7 @@ public partial class MainWindow : Window
 
     private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (_settings is not null) UpdateDesignLayout();
         UpdateTitleBarDragRegions();
     }
 
@@ -364,7 +367,7 @@ public partial class MainWindow : Window
             if (input == null) return;
             var caption = Microsoft.UI.Input.NonClientRegionKind.Caption;
             var passthrough = Microsoft.UI.Input.NonClientRegionKind.Passthrough;
-            if (_isVideoFullscreen || NavSegmentedCapsule.ActualWidth <= 0 || WindowButtonsCapsule.ActualWidth <= 0)
+            if (_isVideoFullscreen || WindowButtonsCapsule.ActualWidth <= 0)
             {
                 SetRegions(caption, []);
                 SetRegions(passthrough, []);
@@ -382,13 +385,21 @@ public partial class MainWindow : Window
                     (int)Math.Ceiling(bounds.Bottom * scale) - top);
             }
 
-            var navigation = Bounds(NavSegmentedCapsule);
             var buttons = Bounds(WindowButtonsCapsule);
             int height = (int)Math.Ceiling(FloatingHeader.ActualHeight * scale);
-            int navRight = navigation.X + navigation.Width;
-            SetRegions(passthrough, [navigation, buttons]);
-            SetRegions(caption,
-                [new RectInt32(0, 0, navigation.X, height), new RectInt32(navRight, 0, buttons.X - navRight, height)]);
+            if (_designRailVisible || NavSegmentedCapsule.ActualWidth <= 0)
+            {
+                SetRegions(passthrough, [buttons]);
+                SetRegions(caption, [new RectInt32(0, 0, Math.Max(0, buttons.X), height)]);
+            }
+            else
+            {
+                var navigation = Bounds(NavSegmentedCapsule);
+                int navRight = navigation.X + navigation.Width;
+                SetRegions(passthrough, [navigation, buttons]);
+                SetRegions(caption, [new RectInt32(0, 0, navigation.X, height),
+                    new RectInt32(navRight, 0, Math.Max(0, buttons.X - navRight), height)]);
+            }
 
             void SetRegions(Microsoft.UI.Input.NonClientRegionKind kind, RectInt32[] regions)
             {
@@ -494,15 +505,17 @@ public partial class MainWindow : Window
         }
         if (_inlinePageReady) SendPlayerTheme();
         UpdateNavPillVisual(animate: false);
-        SyncCategoryFilterCombo();
+        SyncGalleryFilters();
         SetRunningVisual(_engine.IsRunning);
     }
 
     private void SystemEvents_UserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
     {
-        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color
+            or Microsoft.Win32.UserPreferenceCategory.Accessibility or Microsoft.Win32.UserPreferenceCategory.VisualStyle)
             _dq.TryEnqueue(() =>
             {
+                if (_settings.ExperimentalDesign) ApplyDesignMode();
                 UpdateNavPillVisual(animate: false);
                 UpdateHeroOrnament();
                 if (!_uiSettings.AnimationsEnabled && _durationDisclosure != null)
@@ -602,7 +615,7 @@ public partial class MainWindow : Window
 
     private void UpdateNavPillVisual(bool animate)
     {
-        Vector3 target = new(IsSettingsActive ? 96 : 0, 0, 0);
+        Vector3 target = !IsSettingsActive ? Vector3.Zero : _designRailVisible ? new(0, 32, 0) : new(96, 0, 0);
         Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(NavActivePill, true);
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(NavActivePill);
         if (animate && _uiSettings.AnimationsEnabled && target != _navPillPosition)
@@ -1124,33 +1137,11 @@ public partial class MainWindow : Window
 
         GalleryEmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (shown > 0) UpdateGalleryColumns();
-        SyncCategoryFilterCombo();
+        SyncGalleryFilters();
     }
 
-    private bool _syncingCategoryFilter;
-
-    private void SyncCategoryFilterCombo()
-    {
-        if (CategoryFilterCombo is null) return;
-        var filters = _library.GetCategoryFilters();
-        _syncingCategoryFilter = true;
-        try
-        {
-            if (CategoryFilterCombo.ItemsSource is not IReadOnlyList<CategoryFilter> current ||
-                !current.SequenceEqual(filters))
-                CategoryFilterCombo.ItemsSource = filters;
-
-            CategoryFilterCombo.SelectedIndex = filters.FindIndex(filter =>
-                string.Equals(filter.Name, _library.ActiveFilter, StringComparison.OrdinalIgnoreCase));
-        }
-        finally { _syncingCategoryFilter = false; }
-    }
-
-    private void CategoryFilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_syncingCategoryFilter && CategoryFilterCombo.SelectedItem is CategoryFilter filter)
-            SwitchGalleryFilter(filter.Name);
-    }
+    private void SyncGalleryFilters() =>
+        ReplayGroups?.Update(_library.GetCategoryFilters(), _library.ActiveFilter);
 
     private void SwitchGalleryFilter(string filterName)
     {
@@ -1419,9 +1410,10 @@ public partial class MainWindow : Window
         double controlsWidth = Math.Max(ViewerBackButton.ActualWidth, ViewerActions.ActualWidth);
         double inset = ViewerToolbar.Padding.Left + ViewerToolbar.BorderThickness.Left + 12;
         double inlineWidth = ViewerToolbar.ActualWidth - 2 * (controlsWidth + inset);
-        bool separateRow = inlineWidth < 300;
+        bool separateRow = UseExperimentalDesign || inlineWidth < 300;
         double metadataWidth = separateRow ? ViewerToolbar.ActualWidth - 2 * inset : inlineWidth;
         Grid.SetRow(ViewerMetadata, separateRow ? 1 : 0);
+        ViewerMetadata.HorizontalAlignment = UseExperimentalDesign ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         ViewerMetadata.Margin = separateRow ? new Thickness(0, 4, 0, 0) : new Thickness(0);
         ViewerMetadata.MaxWidth = Math.Max(0, metadataWidth);
         ViewerCategoryText.MaxWidth = Math.Clamp(metadataWidth * 0.4 - 20, 0, 200);
@@ -1457,7 +1449,8 @@ public partial class MainWindow : Window
 
         SendScriptInline($"receiveCommand({JsonSerializer.Serialize(new
         {
-            c = "theme", light = !_settings.DarkMode, matte = ColorHex("ViewerMatteBrush"),
+            c = "theme", experimental = UseExperimentalDesign, effects = _uiSettings.AdvancedEffectsEnabled,
+            light = !_settings.DarkMode, matte = ColorHex("ViewerMatteBrush"),
             surface = ColorHex("FloatingSurfaceBrush"), border = ColorHex("ControlElevationBorderBrush"),
             ink = ColorHex("TextPrimaryBrush"), hover = ColorHex("ControlFillBrush"),
             selected = ColorHex("ComboBoxItemBackgroundSelected"), indicator = ColorHex("AccentIndicatorBrush")
@@ -1590,6 +1583,7 @@ public partial class MainWindow : Window
         try
         {
             _isVideoFullscreen = true;
+            UpdateDesignLayout();
             if (FloatingHeader != null) FloatingHeader.Visibility = Visibility.Collapsed;
             if (ViewerToolbar != null) ViewerToolbar.Visibility = Visibility.Collapsed;
             if (ViewerPage != null)
@@ -1641,6 +1635,7 @@ public partial class MainWindow : Window
     {
         if (!_isVideoFullscreen) return;
         _isVideoFullscreen = false;
+        UpdateDesignLayout();
         try
         {
             if (_appWindow.Presenter.Kind != AppWindowPresenterKind.Overlapped)

@@ -712,6 +712,7 @@ window.receiveCommand = function (cmd) {
             document.documentElement.style.setProperty(property, cmd[key]);
         }
         speedMenu.style.colorScheme = cmd.light ? "light" : "dark";
+        window.setExperimentalPlayerDesign?.(!!cmd.experimental, !!cmd.effects);
         break;
       }
       case "editMode":
