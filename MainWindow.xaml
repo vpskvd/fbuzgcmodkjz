@@ -449,7 +449,6 @@
                                             <ComboBoxItem FontFamily="Segoe UI" Content="low"/>
                                             <ComboBoxItem FontFamily="Segoe UI" Content="balanced"/>
                                             <ComboBoxItem FontFamily="Segoe UI" Content="high"/>
-                                            <ComboBoxItem FontFamily="Segoe UI" Content="very high"/>
                                         </ComboBox>
                                     </local:SettingRow>
                                 </StackPanel>
@@ -778,20 +777,20 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Grid x:Name="ViewerToolbar" Margin="0,0,0,12" MinHeight="48" Padding="8,0"
+                <Grid x:Name="ViewerToolbar" Margin="0,0,0,12" Padding="8"
                       SizeChanged="ViewerToolbar_SizeChanged"
                       Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="8">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" MinHeight="46"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Button FontFamily="Segoe UI" x:Name="ViewerBackButton"
                             AutomationProperties.Name="back to gallery"
                             HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
                             SizeChanged="ViewerToolbar_SizeChanged"
                             Style="{StaticResource BaseButtonStyle}"
-                            Height="33"
-                            MinHeight="33"
+                            Height="{StaticResource ViewerCommandHeight}"
                             CornerRadius="4"
                             Padding="12,0"
                             Click="ViewerBackButton_Click">
@@ -838,8 +837,7 @@
                         <Button FontFamily="Segoe UI" x:Name="ViewerEditButton"
                                 AutomationProperties.Name="edit"
                                 Style="{StaticResource BaseButtonStyle}"
-                                Height="33"
-                                MinHeight="33"
+                                Height="{StaticResource ViewerCommandHeight}"
                                 CornerRadius="4"
                                 Padding="12,0"
                                 Click="ViewerEditButton_Click">
@@ -849,8 +847,7 @@
                         </Button>
                         <Button FontFamily="Segoe UI" x:Name="ViewerOpenFolderButton"
                                 Style="{StaticResource BaseButtonStyle}"
-                                Height="33"
-                                MinHeight="33"
+                                Height="{StaticResource ViewerCommandHeight}"
                                 CornerRadius="4"
                                 Padding="12,0"
                                 Click="ViewerOpenFolderButton_Click">
@@ -861,8 +858,8 @@
                         <Button FontFamily="Segoe UI" x:Name="ViewerDeleteButton"
                                 AutomationProperties.Name="delete"
                                 Style="{StaticResource DangerButtonStyle}"
-                                Height="33"
-                                MinHeight="33"
+                                Height="{StaticResource ViewerCommandHeight}"
+                                MinHeight="{StaticResource ViewerCommandHeight}"
                                 CornerRadius="4"
                                 Padding="12,0"
                                 Click="ConfirmDeleteButton_Click">
@@ -1164,8 +1161,6 @@
         <Grid x:Name="FloatingHeader" Grid.Row="0" SizeChanged="RootGrid_SizeChanged"
               Height="52"
               Background="{ThemeResource HeaderBarBrush}"
-              BorderBrush="{ThemeResource HairlineBrush}"
-              BorderThickness="0,0,0,1"
               Padding="12,0"
               Canvas.ZIndex="20">
             <Grid.ColumnDefinitions>
@@ -1269,6 +1264,8 @@
                 </Button>
             </StackPanel>
         </Grid>
+        <Border Grid.Row="0" Height="1" VerticalAlignment="Bottom" Canvas.ZIndex="21"
+                Background="{ThemeResource HairlineBrush}" IsHitTestVisible="False"/>
 
         <!-- Keep notifications above the page without changing its available height. -->
         <StackPanel x:Name="BottomToastStack" Grid.Row="1"

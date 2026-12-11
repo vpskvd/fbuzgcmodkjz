@@ -676,6 +676,7 @@ public sealed class TrayIcon : IDisposable
         public int uTimeoutOrVersion;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
         public int dwInfoFlags;
+        public Guid guidItem;
         public IntPtr hBalloonIcon;
     }
 
@@ -683,7 +684,7 @@ public sealed class TrayIcon : IDisposable
     private struct POINT { public int X, Y; }
 
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4;
-    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10;
+    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifInfo = 0x10, NifShowTip = 0x80;
     public const int IconInfo = 0x1, IconWarning = 0x2, IconError = 0x3;
     public const uint WM_TRAYICON = 0x8001;
 
@@ -696,9 +697,13 @@ public sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")] private static extern int TrackPopupMenuEx(IntPtr hMenu, uint uFlags, int x, int y, IntPtr hWnd, IntPtr lptpm);
     [DllImport("user32.dll")] private static extern bool DestroyMenu(IntPtr hMenu);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr hIcon);
 
     private readonly IntPtr _hwnd;
     private readonly IntPtr _hIcon;
+    private readonly string _tooltip;
+    private IntPtr _currentIcon;
+    private bool _disposed;
     private const int Uid = 1;
 
     public event Action? DoubleClicked;
@@ -709,26 +714,35 @@ public sealed class TrayIcon : IDisposable
     {
         _hwnd = hwnd;
         _hIcon = LoadImageW(IntPtr.Zero, iconPath, 2, 16, 16, 0x10);
+        _currentIcon = _hIcon;
+        _tooltip = tooltip;
+        Register();
+    }
+
+    public void Register()
+    {
+        if (_disposed) return;
         var data = new NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
-            hWnd = hwnd,
+            hWnd = _hwnd,
             uID = Uid,
-            uFlags = NifMessage | NifIcon | NifTip,
+            uFlags = NifMessage | NifIcon | NifTip | NifShowTip,
             uCallbackMessage = (int)WM_TRAYICON,
-            hIcon = _hIcon,
-            szTip = tooltip,
+            hIcon = _currentIcon,
+            szTip = _tooltip,
         };
-        Shell_NotifyIcon(NimAdd, ref data);
-        var version = new NOTIFYICONDATA { cbSize = Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = Uid, uTimeoutOrVersion = 4 };
-        Shell_NotifyIcon(NimSetVersion, ref version);
+        if (!Shell_NotifyIcon(NimAdd, ref data)) return;
+        data.uTimeoutOrVersion = 4;
+        Shell_NotifyIcon(NimSetVersion, ref data);
     }
 
     public void SetIcon(IntPtr icon)
     {
-        IntPtr handle = icon == IntPtr.Zero ? _hIcon : icon;
-        if (handle == IntPtr.Zero) return;
-        var data = new NOTIFYICONDATA { cbSize = Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = _hwnd, uID = Uid, uFlags = NifIcon, hIcon = handle };
+        if (_disposed) return;
+        _currentIcon = icon == IntPtr.Zero ? _hIcon : icon;
+        if (_currentIcon == IntPtr.Zero) return;
+        var data = new NOTIFYICONDATA { cbSize = Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = _hwnd, uID = Uid, uFlags = NifIcon, hIcon = _currentIcon };
         Shell_NotifyIcon(NimModify, ref data);
     }
 
@@ -773,8 +787,11 @@ public sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         var data = new NOTIFYICONDATA { cbSize = Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = _hwnd, uID = Uid };
         Shell_NotifyIcon(NimDelete, ref data);
+        if (_hIcon != IntPtr.Zero) DestroyIcon(_hIcon);
     }
 }
 

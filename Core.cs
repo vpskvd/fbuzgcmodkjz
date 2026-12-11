@@ -163,8 +163,7 @@ public sealed class Settings
                     {
                         "Low" => "Low",
                         "Balanced" => "Balanced",
-                        "High" or "Quality" or "Ultra" => "High",
-                        "VeryHigh" => "VeryHigh",
+                        "High" or "Quality" or "Ultra" or "VeryHigh" => "High",
                         _ => "Balanced"
                     };
                     loaded.SystemAudioMode = string.Equals(loaded.SystemAudioMode, "SelectedApps", StringComparison.OrdinalIgnoreCase)
@@ -356,8 +355,7 @@ public readonly record struct VideoQualityProfile(string Name, int BitrateKbps, 
     {
         var (name, at60Fps) = preset switch
         {
-            "VeryHigh" => ("very high", 40000),
-            "Quality" or "High" or "Ultra" => ("high", 30000),
+            "Quality" or "High" or "Ultra" or "VeryHigh" => ("high", 30000),
             "Balanced" => ("balanced", 20000),
             _ => ("low", 10000)
         };

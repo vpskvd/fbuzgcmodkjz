@@ -16,14 +16,7 @@ namespace InstantReplay;
 
 public sealed record CategoryFilter(string Name, int Count)
 {
-    public string Label
-    {
-        get
-        {
-            string name = ReplayItem.FormatCategoryLabel(Name);
-            return Count > 0 ? $"{name}  {Count}" : name;
-        }
-    }
+    public string Label { get; init; } = GameCategoryLabels.GetFilterLabel(Name);
 }
 
 public sealed class ReplayItem : INotifyPropertyChanged
@@ -271,6 +264,16 @@ public sealed class ReplayLibrary
             .OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
         {
             list.Add(new(kv.Key.ToLowerInvariant(), kv.Value));
+        }
+
+        var repeatedLabels = list.GroupBy(f => f.Label, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < list.Count; i++)
+        {
+            var filter = list[i];
+            if (repeatedLabels.Contains(filter.Label))
+                list[i] = filter with { Label = GameCategoryLabels.Disambiguate(filter.Name, filter.Label) };
         }
         return list;
     }

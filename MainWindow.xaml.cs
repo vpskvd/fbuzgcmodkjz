@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string lpString);
     private static readonly uint s_taskbarButtonCreated = RegisterWindowMessage("TaskbarButtonCreated");
+    private static readonly uint s_taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private const int SwMinimize = 6;
     private const int GwlpWndProc = -4;
     private const int SwHide = 0;
@@ -76,9 +77,9 @@ public partial class MainWindow : Window
     private bool _isMinimized;
 
     private bool? _lastBufferHealthy;
-    private readonly bool _startMinimized;
-
     private List<string> _micChoices = new();
+    private List<string> _availableMicrophones = new();
+    private int _microphoneRefresh;
 
     private const double DefaultWindowWidthDips = 960;
     private const double DefaultWindowHeightDips = 720;
@@ -168,9 +169,9 @@ public partial class MainWindow : Window
     private WndProcDelegate? _wndProcDelegate;
     private IntPtr _originalWndProc;
 
-    public MainWindow(bool startMinimized = false)
+    public MainWindow(bool launchToTray = false)
     {
-        _startMinimized = startMinimized;
+        _isHidden = launchToTray;
         InitializeComponent();
 
         Title = "instant replay";
@@ -260,11 +261,11 @@ public partial class MainWindow : Window
             CheckBufferHealth();
             UpdateBufferBadge();
         };
-        if (!_startMinimized) _bufferHealthTimer.Start();
+        if (!launchToTray) _bufferHealthTimer.Start();
 
         _micRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _micRefreshTimer.Tick += (_, _) => { if (!_isHidden) RefreshMicrophonesInBackground(); };
-        if (!_startMinimized) _micRefreshTimer.Start();
+        if (!launchToTray) _micRefreshTimer.Start();
 
         _deviceChangeDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _deviceChangeDebounceTimer.Tick += (_, _) =>
@@ -297,18 +298,6 @@ public partial class MainWindow : Window
         {
             TrimTrackGrid.PointerCanceled += (_, e) => EndTrimDrag(e.Pointer);
             TrimTrackGrid.PointerCaptureLost += (_, e) => EndTrimDrag(e.Pointer);
-        }
-
-        if (_startMinimized)
-        {
-            _dq.TryEnqueue(() =>
-            {
-                if (_appWindow.Presenter is OverlappedPresenter presenter) presenter.Minimize();
-                ShowWindow(_hwnd, SwHide);
-                _isHidden = true;
-                UpdateHeroOrnament();
-                NotifyRunningInBackground();
-            });
         }
     }
 
@@ -478,6 +467,8 @@ public partial class MainWindow : Window
             _taskbarBadge?.Reset();
             _dq.TryEnqueue(RefreshAppBadge);
         }
+        if (msg == s_taskbarCreated && s_taskbarCreated != 0)
+            _trayIcon?.Register();
         if (msg == TrayIcon.WM_TRAYICON)
         {
             _trayIcon?.HandleMessage(lParam);
@@ -600,7 +591,8 @@ public partial class MainWindow : Window
             if (_settingsControlsNeedSync) SyncRevertedSettingsControls();
             RefreshStartupToggleState();
             RefreshMicrophonesInBackground();
-            RefreshAudioAppsInBackground();
+            if (_settings.RecordSystemAudio && _settings.SystemAudioMode == "SelectedApps")
+                RefreshAudioAppsInBackground();
         }
 
     }
@@ -797,6 +789,7 @@ public partial class MainWindow : Window
     {
         string iconPath = ResolveIconPath();
         _taskbarBadge = new TaskbarBadge(_hwnd);
+        _taskbarBadge.SetTaskbarVisible(!_isHidden);
         _trayIcon = new TrayIcon(_hwnd, iconPath, "Instant replay");
         _trayIcon.MenuItemsProvider = () => new List<TrayMenuItem>
         {
@@ -1126,8 +1119,9 @@ public partial class MainWindow : Window
     {
         var filters = _library.GetCategoryFilters();
         string active = _library.ActiveFilter;
-        var activeStyle = (Style)Application.Current.Resources["FilterActiveButtonStyle"];
-        var baseStyle = (Style)Application.Current.Resources["BaseButtonStyle"];
+        var resources = Application.Current.Resources;
+        var activeStyle = (Style)resources["FilterActiveButtonStyle"];
+        var baseStyle = (Style)resources["BaseButtonStyle"];
 
         bool structureMatches = CategoryFilterBar.Children.Count == filters.Count;
         if (structureMatches)
@@ -1135,10 +1129,7 @@ public partial class MainWindow : Window
             for (int i = 0; i < filters.Count; i++)
             {
                 if (CategoryFilterBar.Children[i] is not Button b ||
-                    b.Tag is not string tag ||
-                    !string.Equals(tag, filters[i].Name, StringComparison.OrdinalIgnoreCase) ||
-                    b.Content is not TextBlock tb ||
-                    !string.Equals(tb.Text, filters[i].Label, StringComparison.Ordinal))
+                    b.Tag is not CategoryFilter existing || existing != filters[i])
                 {
                     structureMatches = false;
                     break;
@@ -1160,26 +1151,33 @@ public partial class MainWindow : Window
         }
 
         CategoryFilterBar.Children.Clear();
+        var labelStyle = (Style)resources["PillLabel"];
+        var height = (double)resources["GalleryFilterHeight"];
+        var padding = (Thickness)resources["GalleryFilterPadding"];
         foreach (var f in filters)
         {
             bool isSelected = string.Equals(f.Name, active, StringComparison.OrdinalIgnoreCase);
-            var label = new TextBlock
+            var content = new StackPanel
             {
-                Text = f.Label,
-                Style = (Style)Application.Current.Resources["CompactValueLabel"],
-                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                Orientation = Orientation.Horizontal,
+                Spacing = (double)resources["SpacingXS"],
             };
-            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
+            content.Children.Add(new TextBlock { Text = f.Label, Style = labelStyle, MaxWidth = 128 });
+            if (f.Count > 0)
+                content.Children.Add(new TextBlock { Text = f.Count.ToString(CultureInfo.CurrentCulture), Style = labelStyle });
             var btn = new Button
             {
                 Style = isSelected ? activeStyle : baseStyle,
-                Content = label,
-                Tag = f.Name,
-                Height = 28,
-                MinHeight = 28,
-                Padding = new Thickness(12, 0, 12, 0),
+                Content = content,
+                Tag = f,
+                Height = height,
+                MinHeight = height,
+                Padding = padding,
                 CornerRadius = new CornerRadius(4),
             };
+            ToolTipService.SetToolTip(btn, f.Name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn,
+                f.Count == 1 ? $"{f.Name}, 1 clip" : $"{f.Name}, {f.Count} clips");
             btn.Click += (_, _) => SwitchGalleryFilter(f.Name);
             CategoryFilterBar.Children.Add(btn);
         }
@@ -1452,7 +1450,7 @@ public partial class MainWindow : Window
         bool separateRow = inlineWidth < 300;
         double metadataWidth = separateRow ? ViewerToolbar.ActualWidth - 2 * inset : inlineWidth;
         Grid.SetRow(ViewerMetadata, separateRow ? 1 : 0);
-        ViewerMetadata.Margin = separateRow ? new Thickness(0, 0, 0, 8) : new Thickness(0);
+        ViewerMetadata.Margin = separateRow ? new Thickness(0, 4, 0, 0) : new Thickness(0);
         ViewerMetadata.MaxWidth = Math.Max(0, metadataWidth);
         ViewerCategoryText.MaxWidth = Math.Clamp(metadataWidth * 0.4 - 20, 0, 200);
     }
@@ -2143,6 +2141,7 @@ public partial class MainWindow : Window
 
     private void RefreshMicrophonesInBackground()
     {
+        int refresh = ++_microphoneRefresh;
         _ = Task.Run(() =>
         {
             List<string> mics;
@@ -2154,38 +2153,36 @@ public partial class MainWindow : Window
 
             _dq.TryEnqueue(() =>
             {
-                _syncingMicCombo = true;
-                try
-                {
-                    bool configuredMissing = !string.IsNullOrEmpty(_settings.Microphone) &&
-                                             !mics.Contains(_settings.Microphone, StringComparer.OrdinalIgnoreCase);
-                    var choices = new List<string>();
-                    var displayItems = new List<string>();
-
-                    foreach (string m in mics)
-                    {
-                        choices.Add(m);
-                        displayItems.Add(m.ToLowerInvariant());
-                    }
-
-                    if (configuredMissing)
-                    {
-                        choices.Add(_settings.Microphone);
-                        displayItems.Add($"{_settings.Microphone.ToLowerInvariant()} · disconnected");
-                    }
-
-                    _micChoices = choices;
-                    MicCombo.ItemsSource = displayItems;
-                    MicCombo.IsEnabled = mics.Count > 0 || configuredMissing;
-
-                    MicCombo.PlaceholderText = mics.Count > 0 ? "select a microphone" : "no microphones";
-                    MicCombo.SelectedIndex = choices.FindIndex(
-                        c => string.Equals(c, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
-                }
-                finally { _syncingMicCombo = false; }
-
+                if (refresh != _microphoneRefresh) return;
+                _availableMicrophones = mics;
+                SyncMicrophoneCombo();
             });
         });
+    }
+
+    private void SyncMicrophoneCombo()
+    {
+        var choices = new List<string>(_availableMicrophones);
+        int selected = choices.FindIndex(m => string.Equals(m, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
+        var labels = choices.Select(m => m.ToLowerInvariant()).ToList();
+        if (selected < 0 && !string.IsNullOrWhiteSpace(_settings.Microphone))
+        {
+            selected = choices.Count;
+            choices.Add(_settings.Microphone);
+            labels.Add($"{_settings.Microphone.ToLowerInvariant()} · disconnected");
+        }
+
+        _syncingMicCombo = true;
+        try
+        {
+            _micChoices = choices;
+            if (MicCombo.ItemsSource is not List<string> current || !current.SequenceEqual(labels))
+                MicCombo.ItemsSource = labels;
+            MicCombo.IsEnabled = choices.Count > 0;
+            MicCombo.PlaceholderText = _availableMicrophones.Count > 0 ? "select a microphone" : "no microphones";
+            MicCombo.SelectedIndex = selected;
+        }
+        finally { _syncingMicCombo = false; }
     }
 
     private void MicCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2332,8 +2329,7 @@ public partial class MainWindow : Window
         QualityCombo.SelectedIndex = _settings.QualityPreset switch
         {
             "Balanced" => 1,
-            "Quality" or "High" or "Ultra" => 2,
-            "VeryHigh" => 3,
+            "High" => 2,
             _ => 0
         };
 
@@ -2344,7 +2340,6 @@ public partial class MainWindow : Window
         {
             1 => "Balanced",
             2 => "High",
-            3 => "VeryHigh",
             _ => "Low"
         };
         CheckDirty();
@@ -2745,15 +2740,19 @@ public partial class MainWindow : Window
 
     private void RefreshAudioAppsInBackground()
     {
+        if (!RefreshAudioAppsButton.IsEnabled) return;
         RefreshAudioAppsButton.IsEnabled = false;
         _ = Task.Run(() =>
         {
-            var found = GameDetector.EnumerateAudioApps();
+            List<AudioAppCandidate>? found = null;
+            try { found = GameDetector.EnumerateAudioApps(); }
+            catch (Exception ex) { Logger.Warn($"could not refresh audio apps: {ex.Message}"); }
             _dq.TryEnqueue(() =>
             {
+                RefreshAudioAppsButton.IsEnabled = true;
+                if (found is null) return;
                 _audioApps = found;
                 RebuildAudioAppsList();
-                RefreshAudioAppsButton.IsEnabled = true;
             });
         });
     }
@@ -3248,11 +3247,7 @@ public partial class MainWindow : Window
         _initializing = true;
         try
         {
-            if (_micChoices.Count > 0)
-            {
-                MicCombo.SelectedIndex = _micChoices.FindIndex(
-                    m => string.Equals(m, _settings.Microphone, StringComparison.OrdinalIgnoreCase));
-            }
+            SyncMicrophoneCombo();
             InitAudioToggles();
             InitDurationSegments();
             InitFpsSegments();
@@ -3498,8 +3493,8 @@ public partial class MainWindow : Window
         _engine.Dispose();
         ClipNotificationWindow.Shutdown();
         _taskbarBadge?.Dispose();
-        ReleaseBadgeIcons();
         _trayIcon?.Dispose();
+        ReleaseBadgeIcons();
 
         void FinishExit()
         {
