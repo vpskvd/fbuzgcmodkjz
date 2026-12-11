@@ -83,11 +83,13 @@ public partial class MainWindow : Window
 
     private const double DefaultWindowWidthDips = 960;
     private const double DefaultWindowHeightDips = 720;
-    private static readonly Vector2 MotionEaseStart = new(0.30f, 0.12f);
-    private static readonly Vector2 MotionEaseEnd = new(0.25f, 1);
+    private static readonly Vector2 MotionEaseStart = new(0.16f, 1);
+    private static readonly Vector2 MotionEaseEnd = new(0.30f, 1);
+    private const int FeedbackDuration = 150;
+    private const int NavigationDuration = 200;
+    private const int ContentEntranceDuration = 220;
 
     private ReplayLibrary _library = null!;
-    private ScrollViewer? _galleryScrollViewer;
     private DispatcherTimer? _infoBarTimer;
     private Storyboard? _infoBarMotion;
     private bool _infoBarClosing;
@@ -202,7 +204,7 @@ public partial class MainWindow : Window
             {
                 _homeEntrancePlayed = true;
                 RootGrid.XamlRoot.Changed += (_, _) => UpdateTitleBarDragRegions();
-                FadeIn(PagesHost, from: 0.82f, offset: 6, duration: 380);
+                FadeIn(PagesHost, from: 0.90f, offset: 4, duration: ContentEntranceDuration);
                 UpdateHeroOrnament();
             }
         };
@@ -228,8 +230,6 @@ public partial class MainWindow : Window
         UpdateHeroSummary();
 
         GalleryGrid.ItemsSource = _library.Items;
-        CategoryFilterScroller.AddHandler(UIElement.PointerWheelChangedEvent,
-            new PointerEventHandler(CategoryFilterScroller_PointerWheelChanged), handledEventsToo: true);
         GalleryGrid.ContainerContentChanging += GalleryGrid_ContainerContentChanging;
         _library.Items.CollectionChanged += (_, _) =>
         {
@@ -494,7 +494,7 @@ public partial class MainWindow : Window
         }
         if (_inlinePageReady) SendPlayerTheme();
         UpdateNavPillVisual(animate: false);
-        RebuildCategoryFilterPills();
+        SyncCategoryFilterCombo();
         SetRunningVisual(_engine.IsRunning);
     }
 
@@ -610,7 +610,7 @@ public partial class MainWindow : Window
             var slide = visual.Compositor.CreateVector3KeyFrameAnimation();
             slide.InsertExpressionKeyFrame(0, "this.StartingValue");
             slide.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(MotionEaseStart, MotionEaseEnd));
-            slide.Duration = TimeSpan.FromMilliseconds(210);
+            slide.Duration = TimeSpan.FromMilliseconds(NavigationDuration);
             visual.StartAnimation("Translation", slide);
         }
         else if (!animate || target != _navPillPosition)
@@ -677,8 +677,8 @@ public partial class MainWindow : Window
 
         bool switchingTabs = !fadeOnly && oldPage != ViewerPage && newPage != ViewerPage;
         // Keep WebView2 stationary while its own content becomes ready.
-        FadeIn(newPage, from: 0.87f, duration: switchingTabs ? 230 : 200,
-            offsetX: switchingTabs ? (IsSettingsActive ? 7 : -7) : 0);
+        FadeIn(newPage, from: 0.88f, duration: NavigationDuration,
+            offsetX: switchingTabs ? (IsSettingsActive ? 5 : -5) : 0);
     }
 
     private void Notify(string title, string message, int balloonIcon)
@@ -972,9 +972,8 @@ public partial class MainWindow : Window
 
         if (running)
         {
-            StatusHeadline.Text = _engine.TargetState;
             var recBrush = GetThemedBrush("RecBrush");
-            StatusHeadline.Foreground = recBrush;
+            SetCaptureStatus(_engine.TargetState, recBrush);
             ApplyStartStopLook(true);
             _hasErrored = false;
             RefreshAppBadge();
@@ -982,8 +981,7 @@ public partial class MainWindow : Window
         else
         {
             var muted = GetThemedBrush("TextTertiaryBrush");
-            StatusHeadline.Foreground = muted;
-            StatusHeadline.Text = "stopped";
+            SetCaptureStatus("stopped", muted);
             ApplyStartStopLook(false);
             RefreshAppBadge();
         }
@@ -992,11 +990,24 @@ public partial class MainWindow : Window
 
     private void ApplyStartStopLook(bool running)
     {
+        bool changed = (SaveReplayButton.Visibility == Visibility.Visible) != running;
         SaveReplayButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         StartReplayText.Text = "start replay";
         StopReplayText.Text = "stop";
         StartReplayButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         StopReplayButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        if (!changed) return;
+
+        FadeIn(running ? StopReplayButton : StartReplayButton, from: 0.80f, duration: FeedbackDuration);
+        if (running) FadeIn(SaveReplayButton, from: 0.80f, duration: FeedbackDuration);
+    }
+
+    private void SetCaptureStatus(string text, Brush brush)
+    {
+        StatusHeadline.Foreground = brush;
+        if (StatusHeadline.Text == text) return;
+        StatusHeadline.Text = text;
+        FadeIn(StatusHeadline, from: 0.72f, duration: FeedbackDuration);
     }
 
     private void CheckBufferHealth()
@@ -1008,9 +1019,8 @@ public partial class MainWindow : Window
         }
         if (_engine.IsPaused)
         {
-            StatusHeadline.Text = _engine.TargetState;
             var warnBrush = GetThemedBrush("ErrorBrush");
-            StatusHeadline.Foreground = warnBrush;
+            SetCaptureStatus(_engine.TargetState, warnBrush);
             ApplyStartStopLook(true);
             RefreshAppBadge();
             _lastBufferHealthy = null;
@@ -1024,8 +1034,7 @@ public partial class MainWindow : Window
         if (healthy) { SetRunningVisual(true); return; }
 
         var err = GetThemedBrush("ErrorBrush");
-        StatusHeadline.Foreground = err;
-        StatusHeadline.Text = "error";
+        SetCaptureStatus("error", err);
         UpdateAppBadge(BadgeKind.Error);
     }
 
@@ -1115,99 +1124,32 @@ public partial class MainWindow : Window
 
         GalleryEmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (shown > 0) UpdateGalleryColumns();
-        RebuildCategoryFilterPills();
+        SyncCategoryFilterCombo();
     }
 
-    private void RebuildCategoryFilterPills()
+    private bool _syncingCategoryFilter;
+
+    private void SyncCategoryFilterCombo()
     {
+        if (CategoryFilterCombo is null) return;
         var filters = _library.GetCategoryFilters();
-        string active = _library.ActiveFilter;
-        var resources = Application.Current.Resources;
-        var activeStyle = (Style)resources["GallerySelectedFilterButtonStyle"];
-        var baseStyle = (Style)resources["GalleryFilterButtonStyle"];
-
-        bool structureMatches = CategoryFilterBar.Children.Count == filters.Count;
-        if (structureMatches)
+        _syncingCategoryFilter = true;
+        try
         {
-            for (int i = 0; i < filters.Count; i++)
-            {
-                if (CategoryFilterBar.Children[i] is not Button b ||
-                    b.Tag is not CategoryFilter existing || existing != filters[i])
-                {
-                    structureMatches = false;
-                    break;
-                }
-            }
-        }
+            if (CategoryFilterCombo.ItemsSource is not IReadOnlyList<CategoryFilter> current ||
+                !current.SequenceEqual(filters))
+                CategoryFilterCombo.ItemsSource = filters;
 
-        if (structureMatches)
-        {
-            for (int i = 0; i < filters.Count; i++)
-            {
-                var btn = (Button)CategoryFilterBar.Children[i];
-                bool isSelected = string.Equals(filters[i].Name, active, StringComparison.OrdinalIgnoreCase);
-                var style = isSelected ? activeStyle : baseStyle;
-                if (ReferenceEquals(btn.Style, style)) continue;
-                btn.Style = style;
-            }
-            return;
+            CategoryFilterCombo.SelectedIndex = filters.FindIndex(filter =>
+                string.Equals(filter.Name, _library.ActiveFilter, StringComparison.OrdinalIgnoreCase));
         }
-
-        CategoryFilterBar.Children.Clear();
-        foreach (var f in filters)
-        {
-            bool isSelected = string.Equals(f.Name, active, StringComparison.OrdinalIgnoreCase);
-            var label = new TextBlock
-            {
-                Style = (Style)resources["PillLabel"],
-                Text = f.Count > 0 ? $"{f.Label}\u2002{f.Count}" : f.Label,
-            };
-            var btn = new Button
-            {
-                Style = isSelected ? activeStyle : baseStyle,
-                Content = label,
-                Tag = f,
-            };
-            ToolTipService.SetToolTip(btn, f.Name);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn,
-                f.Count == 1 ? $"{f.Name}, 1 clip" : $"{f.Name}, {f.Count} clips");
-            btn.Click += (_, _) => SwitchGalleryFilter(f.Name);
-            CategoryFilterBar.Children.Add(btn);
-        }
+        finally { _syncingCategoryFilter = false; }
     }
 
-    private static readonly ScrollingScrollOptions GalleryWheelScrollOptions =
-        new(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
-    private const double GalleryDipsPerWheelUnit = 96.0 / 120;
-
-    private void CategoryFilterScroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    private void CategoryFilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var wheel = e.GetCurrentPoint(CategoryFilterScroller).Properties;
-        bool shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0 ||
-            (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) &
-                Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-        if (RouteGalleryWheel(wheel.MouseWheelDelta, wheel.IsHorizontalMouseWheel, shift))
-            e.Handled = true;
-    }
-
-    private bool RouteGalleryWheel(int delta, bool horizontal, bool shift)
-    {
-        if (TryScrollGalleryFilters(delta, horizontal, shift)) return true;
-        if (delta == 0 || shift || horizontal || _galleryScrollViewer is not { } gallery) return false;
-
-        double offset = Math.Clamp(gallery.VerticalOffset - delta * GalleryDipsPerWheelUnit, 0, gallery.ScrollableHeight);
-        gallery.ChangeView(null, offset, null, disableAnimation: true);
-        return true;
-    }
-
-    private bool TryScrollGalleryFilters(int delta, bool horizontal, bool shift)
-    {
-        if (delta == 0 || (!horizontal && !shift) || CategoryFilterScroller.ScrollableWidth < 1)
-            return false;
-
-        CategoryFilterScroller.ScrollBy((horizontal ? delta : -delta) * GalleryDipsPerWheelUnit,
-            0, GalleryWheelScrollOptions);
-        return true;
+        if (!_syncingCategoryFilter && CategoryFilterCombo.SelectedItem is CategoryFilter filter)
+            SwitchGalleryFilter(filter.Name);
     }
 
     private void SwitchGalleryFilter(string filterName)
@@ -1218,7 +1160,7 @@ public partial class MainWindow : Window
         finally { _galleryChangingFilter = false; }
         UpdateGalleryChrome();
         if (GalleryGrid.ItemsPanelRoot is FrameworkElement items && _library.Items.Count > 0)
-            FadeIn(items, from: 0.76f, offset: 4, duration: 200);
+            FadeIn(items, from: 0.86f, offset: 3, duration: NavigationDuration);
     }
 
     private async Task RefreshGalleryAsync()
@@ -1237,7 +1179,6 @@ public partial class MainWindow : Window
     {
         if (FindVisualChildByName<ScrollViewer>(GalleryGrid, "ScrollViewer") is { } scroller)
         {
-            _galleryScrollViewer = scroller;
             scroller.Style = SettingsPage.Style;
         }
         UpdateGalleryColumns();
@@ -2555,7 +2496,7 @@ public partial class MainWindow : Window
         var commandButtonStyle = (Style)resources["PlainTextButtonStyle"];
         var container = new StackPanel { Spacing = 12 };
         var listPanel = new StackPanel { Spacing = 8 };
-        var rulesScroll = new ScrollViewer { MaxHeight = 180, Content = listPanel };
+        var rulesScroll = new ScrollViewer { MaxHeight = 180, Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
         var emptyHint = new TextBlock
         {
             Text = "no custom rules. the built-in catalog recognizes supported games automatically.",

@@ -8,6 +8,11 @@
     <!-- ================================================================== -->
     <!-- TYPOGRAPHY HIERARCHY (Segoe UI, clean weight 400-600)      -->
     <!-- ================================================================== -->
+    <Style TargetType="ScrollBar">
+        <Setter Property="Opacity" Value="0"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+
     <Style x:Key="AppText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI"/>
     </Style>
@@ -45,6 +50,7 @@
     <Style x:Key="ToolbarLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredLabel}">
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}"/>
         <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="UseLayoutRounding" Value="False"/>
         <Setter Property="local:OpticalText.IsCentered" Value="True"/>
     </Style>
 
@@ -74,6 +80,7 @@
     <Style x:Key="PillLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="UseLayoutRounding" Value="False"/>
         <Setter Property="TextLineBounds" Value="Full"/>
         <Setter Property="local:OpticalText.IsCentered" Value="True"/>
         <Setter Property="MaxLines" Value="1"/>
@@ -82,10 +89,9 @@
 
     <Style x:Key="CompactValueLabel" TargetType="TextBlock" BasedOn="{StaticResource CenteredCaption}">
         <Setter Property="TextAlignment" Value="Center"/>
-        <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings"/>
         <Setter Property="TextLineBounds" Value="Full"/>
-        <Setter Property="LineHeight" Value="{StaticResource NumericBadgeLineHeight}"/>
-        <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+        <Setter Property="UseLayoutRounding" Value="False"/>
+        <Setter Property="local:OpticalText.IsCentered" Value="True"/>
     </Style>
 
     <Style x:Key="MediaBadgeLabel" TargetType="TextBlock" BasedOn="{StaticResource CompactValueLabel}">
@@ -109,92 +115,7 @@
         <Setter Property="FocusVisualMargin" Value="0"/>
     </Style>
 
-    <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
-        <Setter Property="local:UiHover.IsEnabled" Value="True"/>
-        <Setter Property="ElementSoundMode" Value="Off"/>
-        <Setter Property="UseSystemFocusVisuals" Value="True"/>
-        <Setter Property="Background" Value="{ThemeResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="{ThemeResource AccentTextBrush}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="4"/>
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="MinHeight" Value="36"/>
-        <Setter Property="Padding" Value="16,0"/>
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-        <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Grid x:Name="RootGrid">
-                        <VisualStateManager.VisualStateGroups>
-                            <VisualStateGroup x:Name="CommonStates">
-                                <VisualState x:Name="Normal">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                                <VisualState x:Name="PointerOver">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                                <VisualState x:Name="Pressed">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                                <VisualState x:Name="Disabled">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                            </VisualStateGroup>
-                        </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Border"
-                                Background="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"
-                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{TemplateBinding CornerRadius}"/>
-                        <Border x:Name="HoverOverlay"
-                                Background="{ThemeResource AccentHoverOverlayBrush}"
-                                CornerRadius="{TemplateBinding CornerRadius}"
-                                Opacity="0"
-                                IsHitTestVisible="False"/>
-                        <Border x:Name="PressOverlay"
-                                Background="{ThemeResource AccentPressOverlayBrush}"
-                                CornerRadius="{TemplateBinding CornerRadius}"
-                                Opacity="0"
-                                IsHitTestVisible="False"/>
-                        <ContentPresenter x:Name="ContentPresenter"
-                                          Content="{TemplateBinding Content}"
-                                          ContentTemplate="{TemplateBinding ContentTemplate}"
-                                          ContentTransitions="{TemplateBinding ContentTransitions}"
-                                          TextLineBounds="TrimToCapHeight"
-                                          FontFamily="{TemplateBinding FontFamily}"
-                                          FontSize="{TemplateBinding FontSize}"
-                                          FontWeight="{TemplateBinding FontWeight}"
-                                          Foreground="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Margin="{TemplateBinding Padding}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <Style x:Key="BaseButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
-        <Setter Property="local:UiHover.IsEnabled" Value="True"/>
         <Setter Property="ElementSoundMode" Value="Off"/>
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
         <Setter Property="Background" Value="{ThemeResource ControlFillBrush}"/>
@@ -216,30 +137,26 @@
                     <Grid x:Name="RootGrid">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
-                                <VisualState x:Name="Normal">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
+                                <VisualStateGroup.Transitions>
+                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.083"
+                                                      GeneratedEasingFunction="{StaticResource ControlOpacityEase}"/>
+                                    <VisualTransition GeneratedDuration="0:0:0.167"
+                                                      GeneratedEasingFunction="{StaticResource ControlOpacityEase}"/>
+                                </VisualStateGroup.Transitions>
+                                <VisualState x:Name="Normal"/>
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0"/>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
+                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0"/>
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
@@ -277,6 +194,26 @@
         </Setter>
     </Style>
 
+    <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
+        <Setter Property="Height" Value="{StaticResource PrimaryCommandHeight}"/>
+        <Setter Property="MinHeight" Value="{StaticResource PrimaryCommandHeight}"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource DangerFillBrush}"/>
+        <Setter Property="Foreground" Value="{ThemeResource DangerTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource DangerBorderBrush}"/>
+        <Setter Property="Height" Value="{StaticResource PrimaryCommandHeight}"/>
+        <Setter Property="MinHeight" Value="{StaticResource PrimaryCommandHeight}"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
     <Style x:Key="PlainTextButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
         <Setter Property="ContentTemplate" Value="{StaticResource OpticalButtonTextTemplate}"/>
     </Style>
@@ -293,102 +230,6 @@
         <Setter Property="Foreground" Value="{ThemeResource AccentIndicatorBrush}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-
-    <Style x:Key="GalleryFilterButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-        <Setter Property="Height" Value="{StaticResource GalleryFilterHeight}"/>
-        <Setter Property="MinHeight" Value="{StaticResource GalleryFilterHeight}"/>
-        <Setter Property="Padding" Value="{StaticResource GalleryFilterPadding}"/>
-        <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}"/>
-    </Style>
-
-    <Style x:Key="GallerySelectedFilterButtonStyle" TargetType="Button" BasedOn="{StaticResource GalleryFilterButtonStyle}">
-        <Setter Property="Background" Value="{ThemeResource AccentDimBrush}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
-    </Style>
-
-    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource KeyboardFocusButtonStyle}">
-        <Setter Property="local:UiHover.IsEnabled" Value="True"/>
-        <Setter Property="ElementSoundMode" Value="Off"/>
-        <Setter Property="UseSystemFocusVisuals" Value="True"/>
-        <Setter Property="Background" Value="{ThemeResource DangerFillBrush}"/>
-        <Setter Property="Foreground" Value="{ThemeResource DangerTextBrush}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource DangerBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="4"/>
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="MinHeight" Value="36"/>
-        <Setter Property="Padding" Value="16,0"/>
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-        <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Grid x:Name="RootGrid">
-                        <VisualStateManager.VisualStateGroups>
-                            <VisualStateGroup x:Name="CommonStates">
-                                <VisualState x:Name="Normal">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                                <VisualState x:Name="PointerOver">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                                <VisualState x:Name="Pressed">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.120" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                                <VisualState x:Name="Disabled">
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="PressOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                        <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.140" EasingFunction="{StaticResource ControlOpacityEase}"/>
-                                    </Storyboard>
-                                </VisualState>
-                            </VisualStateGroup>
-                        </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Border"
-                                Background="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"
-                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{TemplateBinding CornerRadius}"/>
-                        <Border x:Name="HoverOverlay"
-                                Background="{ThemeResource DangerHoverOverlayBrush}"
-                                CornerRadius="{TemplateBinding CornerRadius}"
-                                Opacity="0"
-                                IsHitTestVisible="False"/>
-                        <Border x:Name="PressOverlay"
-                                Background="{ThemeResource DangerPressOverlayBrush}"
-                                CornerRadius="{TemplateBinding CornerRadius}"
-                                Opacity="0"
-                                IsHitTestVisible="False"/>
-                        <ContentPresenter x:Name="ContentPresenter"
-                                          Content="{TemplateBinding Content}"
-                                          ContentTemplate="{TemplateBinding ContentTemplate}"
-                                          ContentTransitions="{TemplateBinding ContentTransitions}"
-                                          TextLineBounds="TrimToCapHeight"
-                                          FontFamily="{TemplateBinding FontFamily}"
-                                          FontSize="{TemplateBinding FontSize}"
-                                          FontWeight="{TemplateBinding FontWeight}"
-                                          Foreground="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Margin="{TemplateBinding Padding}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
     </Style>
 
     <!-- Subtle Fluent 2.0 Navigation Rail Item (non-sticky hover, zero teleport) -->

@@ -25,7 +25,7 @@
                           ScrollViewer.HorizontalScrollMode="Disabled"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           ScrollViewer.VerticalScrollMode="Auto"
-                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                          ScrollViewer.VerticalScrollBarVisibility="Hidden">
                     <GridView.Header>
                         <StackPanel Margin="6,20,6,12" Spacing="16">
                             <!-- 1. HERO REPLAY DECK -->
@@ -123,8 +123,9 @@
                             <!-- 2. GALLERY SECTION -->
                             <StackPanel x:Name="GallerySection" Spacing="12">
 
-                                <Grid>
+                                <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
@@ -138,8 +139,21 @@
                                              Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextTertiaryBrush}"/>
                                     </TextBlock>
 
-                                    <Button FontFamily="Segoe UI" x:Name="OpenFolderButton"
-                                            Grid.Column="1"
+                                    <ComboBox x:Name="CategoryFilterCombo" Grid.Column="1" Width="160"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              AutomationProperties.Name="filter clips by game"
+                                              ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                                              SelectionChanged="CategoryFilterCombo_SelectionChanged">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayText}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTipService.ToolTip="{Binding Name}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+
+                                    <Button FontFamily="Segoe UI" x:Name="OpenFolderButton" Grid.Column="2"
                                             Style="{StaticResource BaseButtonStyle}"
                                             Height="32"
                                             CornerRadius="4"
@@ -151,21 +165,6 @@
                                                    Style="{StaticResource ToolbarLabel}"/>
                                     </Button>
                                 </Grid>
-
-                                <ScrollView x:Name="CategoryFilterScroller"
-                                            HorizontalScrollMode="Auto"
-                                            VerticalScrollMode="Disabled"
-                                            HorizontalScrollBarVisibility="Hidden"
-                                            VerticalScrollBarVisibility="Hidden"
-                                            IgnoredInputKinds="MouseWheel"
-                                            ZoomMode="Disabled"
-                                            IsTabStop="False"
-                                            AutomationProperties.Name="game filters"
-                                            AutomationProperties.HelpText="use shift and the mouse wheel to browse more games">
-                                    <StackPanel x:Name="CategoryFilterBar"
-                                                Orientation="Horizontal"
-                                                Spacing="8"/>
-                                </ScrollView>
                                 <Border x:Name="GalleryEmptyState"
                                         Visibility="Collapsed"
                                         Style="{StaticResource Card}"
@@ -286,7 +285,7 @@
                                                       StrokeStartLineCap="Round"
                                                       StrokeEndLineCap="Round"
                                                       VerticalAlignment="Center"
-                                                      Data="M 2,5 Q 2,4 3,4 H 6.5 L 8,5.5 H 13 Q 14,5.5 14,6.5 V 13 Q 14,14 13,14 H 3 Q 2,14 2,13 Z"/>
+                                                      Data="M 2,4 Q 2,3 3,3 H 6.5 L 8,4.5 H 13 Q 14,4.5 14,5.5 V 12 Q 14,13 13,13 H 3 Q 2,13 2,12 Z"/>
                                             </Button>
                                             <Button FontFamily="Segoe UI" Style="{StaticResource MediaCardActionButtonStyle}"
                                                     AutomationProperties.Name="delete clip"
@@ -318,7 +317,7 @@
                           Visibility="Collapsed"
                           HorizontalScrollMode="Disabled"
                           HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Auto">
+                          VerticalScrollBarVisibility="Hidden">
                 <Grid Padding="{StaticResource SettingsPageInsets}">
                     <StackPanel x:Name="SettingsContent"
                                 MaxWidth="720"
@@ -550,7 +549,7 @@
                                                             Click="RefreshAudioAppsButton_Click"/>
                                                 </Grid>
                                                 <TextBlock x:Name="SelectedAudioHint" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                                                <ScrollViewer Height="146" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                                <ScrollViewer Height="146" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
                                                     <StackPanel x:Name="AudioAppsListPanel" Spacing="4"/>
                                                 </ScrollViewer>
                                                 <Grid ColumnSpacing="8">

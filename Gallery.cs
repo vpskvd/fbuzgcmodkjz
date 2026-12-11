@@ -17,6 +17,7 @@ namespace InstantReplay;
 public sealed record CategoryFilter(string Name, int Count)
 {
     public string Label { get; init; } = GameCategoryLabels.GetShortLabel(Name);
+    public string DisplayText => Count > 0 ? $"{Label} · {Count}" : Label;
 }
 
 public sealed class ReplayItem : INotifyPropertyChanged

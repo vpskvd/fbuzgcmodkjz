@@ -5,7 +5,7 @@
   --menu-surface: #1d2028;
   --menu-border: #383b43;
   --menu-indicator: #b8becb;
-  --motion-ease: cubic-bezier(0.30, 0.12, 0.25, 1);
+  --motion-ease: cubic-bezier(0.16, 1, 0.30, 1);
   --motion-press: 120ms;
   --motion-panel: 200ms;
   --bar-h: 44px;
@@ -15,7 +15,6 @@
   --speed-text: #f0f2f6;
   --speed-hover: #262a32;
   --speed-selected: #2c303b;
-  --speed-scrollbar: #565d69;
   --menu-ink: #f0f2f6;
   --menu-hover: #262a32;
   color-scheme: dark;
@@ -412,14 +411,7 @@ input[type="range"]:active::-webkit-slider-thumb {
   }
 }
 
-#speedMenu::-webkit-scrollbar { width: 6px; }
-#speedMenu::-webkit-scrollbar-button { display: none; }
-#speedMenu::-webkit-scrollbar-thumb {
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: var(--speed-scrollbar);
-  background-clip: padding-box;
-}
+#speedMenu { scrollbar-width: none; }
 
 #speedMenu button {
   display: flex;
