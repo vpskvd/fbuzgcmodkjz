@@ -1,6 +1,6 @@
 /* Retracement studio primitives. All lengths are logical pixels. */
 :root{
- --reading:.19px;--inset:18px;--nav-gap:3px;--nested:12px;--option-h:31px;--float-pad:6px;--field-size:12px;
+ --reading:.34px;--inset:18px;--nav-gap:4px;--nested:12px;--option-h:31px;--float-pad:6px;--field-size:12px;
  --fast:150ms;--time:255ms;--open:190ms;--close:115ms;--page:270ms;
  --glide:cubic-bezier(.3,.04,.16,1);--curve:cubic-bezier(.25,.55,.18,1);
  --float:color-mix(in srgb,var(--surface) 85%,var(--lift) 9%);
@@ -15,7 +15,7 @@
 body,button,input{letter-spacing:var(--reading)}
 body,#rail,#work,.prefs,.segments,.setting,.control::before,.brand,header{transition:background-color var(--motion),color var(--motion),border-color var(--motion)}
 .segments button{transition:color var(--motion),background-color var(--time) var(--curve)}
-.brand b,nav button{letter-spacing:.18px}
+.brand b,nav button{letter-spacing:.36px}
 #rail nav h2,.group,.workspace h2{letter-spacing:.12px}
 .clip .clip-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums;letter-spacing:0}
 .clip-meta span{white-space:nowrap}
@@ -35,7 +35,8 @@ body,#rail,#work,.prefs,.segments,.setting,.control::before,.brand,header{transi
 nav button svg{transition:color var(--motion)}
 nav button{line-height:18px}
 nav button:hover{background:color-mix(in srgb,var(--rail),var(--nav) 46%)}
-nav button[aria-expanded=true]:hover{background:color-mix(in srgb,var(--rail),var(--nav) 34%);color:var(--text)}
+nav button[aria-expanded=true]{background:color-mix(in srgb,var(--rail),var(--nav) 19%)}
+nav button[aria-expanded=true]:hover{background:color-mix(in srgb,var(--rail),var(--nav) 38%);color:var(--text)}
 nav button[aria-current=page]{background:var(--nav)}
 .brand b,.brand span{line-height:1.35}
 nav button:active,.pop button:active,.field:active{filter:none;background:var(--hover)}
@@ -62,10 +63,11 @@ main{view-transition-name:studio}
 .choice .field{display:flex;width:100%;height:var(--compact);padding:0 6px 0 var(--s);gap:6px;
  justify-content:space-between;font-size:var(--field-size);line-height:18px;font-weight:var(--medium);
  background:var(--lift);border-color:var(--stroke);border-radius:var(--r0);min-width:0}
-.choice .field svg{color:var(--sub);width:10px;height:10px;transition:rotate var(--open) var(--curve),color var(--motion)}
+.choice .field svg{color:var(--text);width:10px;height:10px;transition:rotate var(--open) var(--curve),color var(--motion)}
 .choice .field:is(:hover,[aria-expanded=true]){background:var(--hover)}
 .field[aria-expanded=true] svg{rotate:180deg;color:var(--text)}
-.toolbar .choice{width:132px}
+.toolbar .choice{width:var(--source-width)}
+.toolbar .choice:has(option[value="SpecificWindows"]:checked){width:var(--source-long)}
 .toolbar .field{background:transparent;height:var(--button);border-color:var(--divider);padding-inline:var(--m) 9px}
 .toolbar .field:hover{background:var(--lift)}
 .toolbar .sourceGroup{display:flex;align-items:center;gap:0;isolation:isolate}
@@ -80,7 +82,7 @@ input::placeholder{color:var(--quiet);opacity:1}
 [data-do=scan].square svg{width:14px;height:14px}
 
 .control>.choice{width:var(--control);max-width:54%}
-.control .choice .field{padding-inline:5px 6px}
+.control .choice .field{padding-inline:4px 6px}
 .setting>.choice{width:224px;max-width:45%}
 .strip .choice{width:140px}
 .strip .choice:last-child{width:124px}
@@ -135,5 +137,31 @@ nav .transport,.pin .transport{fill:currentColor}
  padding-block:calc(2 * var(--optical)) 0;
 }
 .toolbar .sourceGroup .field>.trim{position:relative;top:var(--optical)}
+.control:has(.choice) > span:first-child{color:var(--sub)}
+.control .field{font-size:var(--body)}
+.control .slide input[type=number]{flex-basis:34px;width:34px;font-size:11px}
+.control .slide,.control .meter{gap:6px}
+.control .meter progress{height:4px}
+.control .hotkey,.control .outline,.control .action{background:var(--sunken);border-color:var(--line);border-radius:var(--r0)}
+.control .action:disabled{opacity:.62}
+.control .outline:hover,.control .hotkey:hover{background:var(--hover)}
 .prefs .block .row input:not([type=checkbox]){padding-block:0 calc(2 * var(--optical))}
+@supports (corner-shape:superellipse(1.5)){
+ .workspace .surface,.prefs .surface,.pop:not(.finder),#work{border-radius:18px;corner-shape:superellipse(1.42)}
+ #work{border-radius:18px 0 0 18px}
+}
+#pop.finder [data-do=closeFind]{height:28px;width:28px;top:4px;right:6px;border-radius:7px}
+#pop.finder [data-do=closeFind] svg{width:14px;height:14px;max-width:none}
+#pop.finder [data-do=closeFind]{color:var(--quiet);background:color-mix(in srgb,var(--hover) 38%,transparent)}
+#pop.finder [data-do=closeFind]:hover{color:var(--text);background:var(--hover)}
+#pop.finder{box-shadow:var(--panel-rim),0 2px 9px #0002}
+.control .field>.trim{letter-spacing:.22px}
+.control .field svg{color:var(--text)}
+.workspace h2,nav h2,.group{font-weight:420}
+.brand b{letter-spacing:.35px}
+.brand .mark{margin-left:-1px}
+.toolbar .sourceGroup .field{padding-inline:11px 9px}
+#pop.finder #find::placeholder{color:var(--caption)}
+#pop.finder #find{letter-spacing:.3px}
+[data-tone=light]{--regular:400;--medium:400}
 

@@ -22,9 +22,9 @@ function overlayBitmap(title,copy,notice=false,error=false){
   }
   return rows
  };
- g.font=font(400);
- const width=notice?310:title?266:Math.min(266,Math.ceil(g.measureText(copy).width)+24);
- const x=notice?66:11,inner=width-x-11,head=lines(title,600,inner),body=lines(copy,400,inner);
+ g.font=font(360);
+ const width=notice?310:title?250:Math.min(266,Math.ceil(g.measureText(copy).width)+24);
+ const x=notice?66:11,inner=width-x-11,head=lines(title,500,inner),body=lines(copy,360,inner);
  const lineHeight=17,spacing=head.length?3:0,ink=(head.length+body.length)*lineHeight+spacing;
  const height=Math.max(notice?66:0,ink+(title?18:14));
  canvas.width=Math.round((width+20)*scale);canvas.height=Math.round((height+20)*scale);
@@ -41,7 +41,7 @@ function overlayBitmap(title,copy,notice=false,error=false){
   else{g.moveTo(25,mid);g.lineTo(30,mid+5);g.lineTo(41,mid-6)}g.stroke()
  }
  let baseline=(height-ink)/2+13+(notice?1:0);
- for(const [list,weight,key] of [[head,600,'text'],[body,400,title?'sub':'text']]){
+ for(const [list,weight,key] of [[head,500,'text'],[body,360,title?'sub':'text']]){
   g.fillStyle=color(key);g.font=font(weight);
   for(const line of list){g.fillText(line,px(x),px(baseline));baseline+=lineHeight}
   baseline+=spacing
@@ -56,7 +56,7 @@ function desktopNotice(d){
 }
 async function prepareTray({labels,dpi,revision}){
  const scale=dpi/96,cell=Math.ceil(24*scale);
- const font='500 '+(12.5*scale)+'px Retracement, "Segoe UI", sans-serif';
+ const font='435 '+(12.5*scale)+'px Retracement, "Segoe UI", sans-serif';
  await document.fonts.load(font);
  const canvas=document.createElement('canvas');
  canvas.width=Math.ceil(154*scale);canvas.height=cell*labels.length*2;

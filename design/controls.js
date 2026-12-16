@@ -156,7 +156,9 @@ function describe(anchor){
  const w=tip.offsetWidth,h=tip.offsetHeight;
  let left=rect.left+(rect.width-w)/2,top=rect.bottom-2;
  if(row){
-  left=rect.right+28+w<=innerWidth-8?rect.right+28:rect.left-w-28;
+  // Measure from the panel edge. Canvas shadows occupy 10px on both sides.
+  const panel=anchor.closest('.surface')?.getBoundingClientRect()||rect;
+  left=panel.right+5+w<=innerWidth?panel.right+5:panel.left-w-5;
   top=rect.top+(rect.height-h)/2
  }else if(top+h>innerHeight-8)top=rect.top-h+2;
  tip.style.left=Math.round(Math.max(8,Math.min(innerWidth-w-8,left)))+'px';

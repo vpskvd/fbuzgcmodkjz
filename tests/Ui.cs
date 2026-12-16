@@ -36,6 +36,17 @@ internal sealed partial class Shell{
             }
             await Js("document.getAnimations().forEach(x=>x.finish())");
             await Snap("home");
+            if(!small){
+                await Wait("innerWidth===800&&innerHeight===638&&$('main').scrollHeight===$('main').clientHeight&&$('.sourceGroup').offsetWidth===124");
+                await Js("window.backupStats=stats;stats={active:true,method:1,encoder:4,frames:373,dropped:0,ms:6220,bytes:13824000};running=true;state='recording';update()");
+                await Wait("$('#sessionState').closest('.control').dataset.help.includes('373 frames')&&$('#alert').offsetHeight===0");
+                await Snap("statusHelp","describe($('#sessionState').closest('.control'))");
+                await Js("hideTip();stats.micHr=1;update()");
+                await Wait("$('#alert').offsetHeight>0&&$('#alert').textContent.includes('Microphone')&&$('main').scrollHeight===$('main').clientHeight");
+                await Snap("audioFault");
+                await Js("stats=backupStats;state='stopped';running=false;update()");
+                Checks.Log("PASS 800x638, compact selector, status details and visible audio warning without overflow");
+            }
             await Snap("indicator","$('#live').hidden=false;$('#live').innerHTML='<span>Recording</span>'");
             await Js("statusLabel()");
             await Wait("document.fonts.check('500 12.5px Retracement')&&getComputedStyle(document.body).textRendering.toLowerCase()==='geometricprecision'");
@@ -118,7 +129,8 @@ internal sealed partial class Shell{
             Checks.Log("Transition height "+await Js("[viewportBefore,viewportDuring]"));
             await Wait("!motionOn || !document.startViewTransition || (viewportDuring[0]===viewportBefore&&viewportDuring[1]==='studio'&&Math.abs(viewportDuring[2]-viewportBefore)<1)");
             await Snap("insideHint","describe($('#arm').closest('.control'))");
-            await Wait("$('#tip canvas')?.width===Math.round(286*devicePixelRatio)");
+            await Wait("$('#tip canvas')?.width===Math.round(270*devicePixelRatio)");
+            await Wait("Math.abs($('#tip').getBoundingClientRect().left+10-$('#arm').closest('.surface').getBoundingClientRect().right-15)<1");
             await Js("hideTip()");
             await Snap("quality","field('qualityPreset').click()");
             await Wait("Math.abs(choices.getBoundingClientRect().top+choices.offsetHeight/2-field('qualityPreset').getBoundingClientRect().top-field('qualityPreset').offsetHeight/2)<1");
@@ -143,6 +155,9 @@ internal sealed partial class Shell{
             if(Region!=null)throw new Exception("Window shape");
             Checks.Log("PASS compositor corners requested without region, Khanda emblem and default Display");
             await Js("window.queryTerm=q=>{finder();$('#find').value=q;$('#find').dispatchEvent(new InputEvent('input'))}");
+            await Snap("searchBar","finder()");
+            await Wait("$('#find').placeholder==='Search'&&$('#find').offsetHeight===36&&$('#find').offsetWidth===innerWidth-$('#rail').offsetWidth-28");
+            await Js("dismiss()");
             await Snap("find","queryTerm('fps')");
             await Wait("found[0].name==='Frame Rate'&&ranked('qualty')[0].name==='Quality'&&ranked('microphne')[0].name==='Microphone'&&ranked('check update')[0].name==='Check Update'");
             await Js("queryTerm('theme');$('#matches button').click()");

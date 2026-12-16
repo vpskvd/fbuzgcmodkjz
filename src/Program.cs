@@ -190,7 +190,7 @@ internal sealed partial class Shell:Form
         if(restart) Relaunch=true;
         quitting=true;Close();
     }
-    const int MenuWidth=800,MenuHeight=656;
+    const int MenuWidth=800,MenuHeight=638;
     void FitMenu(){
         var area=Screen.FromControl(this).WorkingArea;
         double scale=Math.Min(DeviceDpi/96.0,Math.Min((area.Width-12.0)/MenuWidth,(area.Height-12.0)/MenuHeight));

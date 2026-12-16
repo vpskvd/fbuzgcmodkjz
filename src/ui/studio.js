@@ -140,16 +140,24 @@ function update(){
  const t=(running?cfg:draft).replayDurationSeconds||0,sec=Math.min(t,(stats.ms||0)/1000);
  $('#clock').textContent=time(sec);$('.meter progress').max=Math.max(1,t);$('.meter progress').value=sec;
  const text=!applying&&busy||activeGame&&state==='recording'&&gameName(activeGame)||stateNames[state]||'Waiting';
- $('#sessionState').textContent=text;$('#sessionState').dataset.tip=activeGame&&state==='recording'?gameTitle(activeGame):text;
+ $('#sessionState').textContent=text;
+ const statusRow=$('#sessionState').closest('.control');
+ const title=activeGame&&state==='recording'?gameTitle(activeGame):text;
+ const encoder={1:'CPU',2:'GPU',4:'GPU · D3D11'}[stats.encoder]||'';
+ if(running&&stats.active){
+  const detail=[title,(stats.method?'DXGI':'WGC')+'  ·  H.264 '+encoder];
+  if(Number.isFinite(stats.frames))detail.push(stats.frames+' frames');
+  statusRow.dataset.help=detail.join('\n')
+ }else delete statusRow.dataset.help;
  $('#sessionState').classList.toggle('accent',state==='recording');
  $('#memory').textContent=running?size(stats.bytes||0):'—';
- $('#drops').textContent=stats.active?stats.dropped+' / '+(stats.frames+stats.dropped):'—';
+ $('#drops').textContent=stats.active&&Number.isFinite(stats.frames)&&Number.isFinite(stats.dropped)?stats.dropped+' / '+(stats.frames+stats.dropped):'—';
  const arm=$('#arm');arm.checked=running;arm.disabled=!!busy;
  $('[data-do=save]').disabled=!running||sec<.2||!!busy;
  const alert=$('#alert');
- let message=stats.micHr?'Microphone error. Check the device.':stats.audioHr?'Audio source unavailable.':state==='waiting for game'?'Open a supported game or add a rule in Games.':state==='paused'?'Game minimized. Audio and video paused.':running&&stats.active?((stats.method?'DXGI':'WGC')+'  ·  H.264 '+({1:'CPU',2:'GPU',4:'GPU · D3D11'}[stats.encoder]||'')+'  ·  '+stats.frames+' frames'):'';
+ let message=stats.micHr?'Microphone error. Check the device.':stats.audioHr?'Audio source unavailable.':state==='waiting for game'?'Open a supported game or add a rule in Games.':state==='paused'?'Game minimized. Audio and video paused.':state==='error'||state==='capture unavailable'?'No frames received. Check the source and restart capture.':'';
  if(!registered&&!dirty)message=cfg.hotkeyModifiers&1?'Alt is disabled. Pick a shortcut in Application.':'Shortcut in use. Choose another in Application.';
- alert.firstElementChild.textContent=message;alert.classList.toggle('emptyHint',!message);alert.classList.toggle('muted',running&&stats.active&&!stats.audioHr&&!stats.micHr)
+ alert.firstElementChild.textContent=message;alert.classList.toggle('emptyHint',!message)
 }
 function go(next,which,force=false){
  if(next==='settings'&&which==='video')next='home';
