@@ -1,0 +1,139 @@
+/* Retracement studio primitives. All lengths are logical pixels. */
+:root{
+ --reading:.19px;--inset:18px;--nav-gap:3px;--nested:12px;--option-h:31px;--float-pad:6px;--field-size:12px;
+ --fast:150ms;--time:255ms;--open:190ms;--close:115ms;--page:270ms;
+ --glide:cubic-bezier(.3,.04,.16,1);--curve:cubic-bezier(.25,.55,.18,1);
+ --float:color-mix(in srgb,var(--surface) 85%,var(--lift) 9%);
+ --floating-shadow:0 2px 10px #0005,0 0 0 1px color-mix(in srgb,var(--sub) 8%,transparent);
+ --highlight:color-mix(in srgb,var(--text) 6%,transparent);
+}
+@media(max-width:785px){:root{--inset:12px}}
+@media(min-width:1000px){:root{--field-size:var(--body)}}
+:root[data-tone=light]{--floating-shadow:0 2px 10px #0003,0 0 0 1px #0000000c}
+@media(prefers-reduced-motion:reduce){:root{--fast:0ms;--time:0ms;--open:0ms;--close:0ms;--page:0ms}}
+
+body,button,input{letter-spacing:var(--reading)}
+body,#rail,#work,.prefs,.segments,.setting,.control::before,.brand,header{transition:background-color var(--motion),color var(--motion),border-color var(--motion)}
+.segments button{transition:color var(--motion),background-color var(--time) var(--curve)}
+.brand b,nav button{letter-spacing:.18px}
+#rail nav h2,.group,.workspace h2{letter-spacing:.12px}
+.clip .clip-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums;letter-spacing:0}
+.clip-meta span{white-space:nowrap}
+.clip-meta span+span::before{content:'·';margin-right:6px}
+.clip .split{gap:var(--u)}
+.clip .split button{width:24px}
+.clip strong{font-weight:500;line-height:18px}
+.foot{padding-block:var(--s)}
+@media(max-width:785px){.clip .clip-meta{row-gap:0}}
+/* Independent rail animation, including a delayed fold after text fades. */
+.branch{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--page) var(--glide)}
+.branch>div{min-height:0;overflow:hidden;padding-left:var(--nested);opacity:1;transition:opacity var(--open) ease 45ms,translate var(--time) var(--glide) 45ms}
+.branch>div>button:first-child{margin-top:var(--nav-gap)}
+.branch[inert]{grid-template-rows:0fr;transition-duration:calc(var(--close) + var(--close)*.45);transition-delay:0ms}
+.branch[inert]>div{opacity:0;translate:0 -4px;transition:opacity var(--close) ease,translate var(--close) ease}
+@media(max-width:695px){.branch>div{padding-left:0}}
+nav button svg{transition:color var(--motion)}
+nav button{line-height:18px}
+nav button:hover{background:color-mix(in srgb,var(--rail),var(--nav) 46%)}
+nav button[aria-expanded=true]:hover{background:color-mix(in srgb,var(--rail),var(--nav) 34%);color:var(--text)}
+nav button[aria-current=page]{background:var(--nav)}
+.brand b,.brand span{line-height:1.35}
+nav button:active,.pop button:active,.field:active{filter:none;background:var(--hover)}
+
+/* Capture the fixed viewport, including the scroll clip. A snapshot of the
+   intrinsically sized child clips the outgoing frame on a shorter page. */
+:root{view-transition-name:none}
+main{view-transition-name:studio}
+::view-transition{pointer-events:none}
+::view-transition-group(studio){animation-duration:0s}
+::view-transition-image-pair(studio){isolation:isolate;overflow:clip}
+::view-transition-old(studio),::view-transition-new(studio){mix-blend-mode:normal;object-fit:none;object-position:top left;height:100%}
+::view-transition-old(studio){animation:depart var(--close) ease-out both}
+::view-transition-new(studio){animation:arrive var(--page) var(--curve) both}
+@keyframes depart{to{opacity:0;translate:0 8px}}
+@keyframes arrive{0%,20%{opacity:0;translate:0 9px}100%{opacity:1;translate:0 0}}
+#alert>span:not(:empty){animation:status-in var(--open) ease-out}
+@keyframes status-in{from{opacity:0}}
+@keyframes control-in{from{opacity:0;translate:0 4px}}
+#edit:not([hidden]),.movie-head,.stage,.playerbar,.notice{animation:control-in var(--time) var(--curve)}
+
+/* Field and menu have separate width constraints so long names can wrap. */
+.choice{display:inline-flex;min-width:0;max-width:100%;flex:none;-webkit-app-region:no-drag}
+.choice .field{display:flex;width:100%;height:var(--compact);padding:0 6px 0 var(--s);gap:6px;
+ justify-content:space-between;font-size:var(--field-size);line-height:18px;font-weight:var(--medium);
+ background:var(--lift);border-color:var(--stroke);border-radius:var(--r0);min-width:0}
+.choice .field svg{color:var(--sub);width:10px;height:10px;transition:rotate var(--open) var(--curve),color var(--motion)}
+.choice .field:is(:hover,[aria-expanded=true]){background:var(--hover)}
+.field[aria-expanded=true] svg{rotate:180deg;color:var(--text)}
+.toolbar .choice{width:132px}
+.toolbar .field{background:transparent;height:var(--button);border-color:var(--divider);padding-inline:var(--m) 9px}
+.toolbar .field:hover{background:var(--lift)}
+.toolbar .sourceGroup{display:flex;align-items:center;gap:0;isolation:isolate}
+.toolbar .commitKey{width:35px;border:1px solid var(--divider);border-radius:5px 0 0 5px;color:var(--text)}
+.toolbar .commitKey svg{width:12px;height:12px}
+.toolbar .commitKey.pending{color:var(--accent)}
+[data-tone=light] .toolbar .commitKey.pending{color:#3f4eae}
+.toolbar .sourceGroup .field{border-left:0;border-radius:0 5px 5px 0}
+.prefs input:not([type=checkbox]){background:var(--sunken);border-color:transparent;border-radius:6px;padding-inline:10px;height:28px;line-height:18px}
+input::placeholder{color:var(--quiet);opacity:1}
+[data-do=scan].square{display:grid;place-items:center;aspect-ratio:1}
+[data-do=scan].square svg{width:14px;height:14px}
+
+.control>.choice{width:var(--control);max-width:54%}
+.control .choice .field{padding-inline:5px 6px}
+.setting>.choice{width:224px;max-width:45%}
+.strip .choice{width:140px}
+.strip .choice:last-child{width:124px}
+.strip .field,.setting .field{height:var(--button);font-size:var(--body)}
+.playerbar .choice,.ratio .choice{width:76px}
+.playerbar input[type=range]{appearance:none;border:0;border-radius:var(--round);height:4px;
+ background:linear-gradient(to right,var(--accent) var(--fill,0%),var(--track) var(--fill,0%))}
+.playerbar input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;background:var(--white);border-radius:50%}
+.playerbar #elapsed,.playerbar #total{font-variant-numeric:tabular-nums}
+.playerbar #elapsed{min-width:32px}
+.choice .field,.pop button,#choices [role=option]{text-align:left}
+.input,.field,#pop,#choices,.toast-item{-webkit-app-region:no-drag}
+.pop,#pop.finder{background:var(--float);backdrop-filter:blur(16px);box-shadow:var(--floating-shadow);border:none;animation:none}
+.pop{z-index:16;padding:var(--float-pad);border-radius:var(--panel);overflow:hidden;width:220px;color:var(--text)}
+.pop[inert]{pointer-events:none}
+.pop button,#choices [role=option]{display:flex;align-items:center;gap:10px;min-height:var(--option-h);padding:0 var(--m);
+ border:0;border-radius:9px;line-height:17px;font-size:var(--body);font-weight:var(--medium);color:var(--sub);background:none;
+ transition:color var(--motion),background-color var(--motion)}
+.pop button svg{width:var(--icon);height:var(--icon)}
+.pop button:hover,#choices [role=option]:is(:hover,.pointed){background:var(--highlight);color:var(--text)}
+.pop button.bad{color:var(--bad)}
+.pop button:disabled{opacity:.52}
+#tip{will-change:opacity;position:fixed;z-index:17;pointer-events:none;width:max-content;background:none;border:0;padding:0;box-shadow:none}
+#tip canvas{display:block}
+nav .transport,.pin .transport{fill:currentColor}
+#tip[hidden]{display:none}
+#choices{max-height:calc(var(--option-h) * 6 + 2 * var(--float-pad));max-width:min(340px,90vw);min-width:calc(var(--anchor) + 2 * var(--float-pad));
+ width:max-content;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#choices[data-menu=rate]{max-height:min(calc(100vh - 16px),calc(var(--option-h) * 8 + 2 * var(--float-pad)));min-width:106px;font-variant-numeric:tabular-nums}
+#choices [role=option]{cursor:pointer;justify-content:space-between;overflow-wrap:anywhere;white-space:normal;
+ padding:5px var(--s) 5px 10px;font-size:var(--field-size)}
+#choices [role=option] svg{visibility:hidden;height:10px;width:10px}
+#choices [role=option][aria-selected=true]{color:var(--text)}
+#choices [role=option][aria-selected=true] svg{visibility:visible}
+#choices [aria-disabled=true]{opacity:.45;pointer-events:none}
+.pop.finder button:not([data-do=closeFind]){height:auto;white-space:normal;padding-block:6px;overflow-wrap:anywhere}
+@media(forced-colors:none){
+ button:focus,input:focus,.field:focus{outline:none}
+ input:not(.switch,[type=range],[type=checkbox]):focus{background-color:var(--hover)}
+ input.switch:focus:not(:checked):not(:hover){background-color:var(--black)}
+ [data-tone=light] input.switch:focus:not(:checked){background-color:var(--sunken)}
+}
+@media(forced-colors:active){.pop{border:1px solid CanvasText}#choices [role=option]:hover{color:HighlightText;background:Highlight}}
+.playerbar .choice:has(#rate){width:66px}
+.playerbar .choice:has(#rate) .field{font-variant-numeric:tabular-nums;background:none;border-color:transparent;padding-inline:var(--s);gap:var(--u)}
+.playerbar .choice:has(#rate) .field:is(:hover,[aria-expanded=true]){background:var(--lift)}
+.playerbar .choice:has(#rate) .trim{flex:1;text-align:center}
+[data-tone=light] .switch:enabled:hover:not(:checked){background:var(--stroke)}
+/* Compensate for the face's ascender without translating the button or its icon. */
+:root{--optical:1px}
+:is(.setting,.block,.heading,.movie-head,.workspace,.toolbar,dialog footer) button[data-do]:not(.square,.field,.jump,.segments button,.tab){
+ padding-block:calc(2 * var(--optical)) 0;
+}
+.toolbar .sourceGroup .field>.trim{position:relative;top:var(--optical)}
+.prefs .block .row input:not([type=checkbox]){padding-block:0 calc(2 * var(--optical))}
+

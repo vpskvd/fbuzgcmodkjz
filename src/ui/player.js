@@ -1,0 +1,268 @@
+let clip,video,editing=false,exporting=false,full=false,lo=0,hi=0,crop,aspect=0,idleTimer,backPage,backScroll;
+function player(c,edit){
+ backPage=page;backScroll=($('#results')||$('main')).scrollTop;page='watch';clip=c;editing=false;nav();
+ closeChoices();const meta=details.get(c.id);
+ const title='<div class="grow film-title"><h2 class="trim" data-tip="'+esc(gameTitle(c.game))+'">'+esc(gameName(c.game))+'</h2><small class="trim" id="res"></small></div>';
+ const speed=choice('',1,[.25,.5,.75,1,1.25,1.5,1.75,2].map(n=>[n,n+'×']),'Playback speed','rate');
+ const ratio=choice('',0,[[0,'Free'],[16/9,'16:9'],[4/3,'4:3'],[9/16,'9:16'],[1,'1:1']],'Aspect ratio','ratio');
+ const seconds=(id,label,min)=>'<label>'+label+'<span class="seconds"><input id="'+id+'" type="number" step=".01" min="'+min+'" aria-label="'+label+' in seconds"><span>s</span></span></label>';
+ const cropMarks=['nw','ne','sw','se'].map(side=>'<i data-side="'+side+'"></i>').join('');
+ $('#view').classList.remove('library-view');
+ $('#view').innerHTML=
+  '<div class="movie-head split">'+title+'<div class="bar" id="movieActions"></div></div>'+
+  '<div class="stage"><video playsinline></video><div id="crop" hidden tabindex="0" role="group" aria-label="Crop area. Arrow keys move, Shift plus arrow keys resize.">'+cropMarks+'</div><div id="playerError">Opening video…</div></div>'+
+  '<div class="deck surface"><div class="playerbar">'+ib('play','play','Play or pause','primary')+
+  '<time id="elapsed">00:00</time><input type="range" min="0" max="1" step="0.001" value="0" id="seek" aria-label="Position"><time id="total">--:--</time>'+
+  '<div class="ratio bar" hidden>'+ratio+'</div>'+
+  ib('mute','sound','Mute or unmute')+'<input type="range" id="volume" min="0" max="1" step="0.01" aria-label="Volume">'+speed+ib('full','expand','Full screen')+'</div>'+
+  '<div id="edit" hidden><div class="track"><div class="frames"><canvas aria-hidden="true"></canvas><div id="band"></div></div><div id="head" hidden></div><button id="a" aria-label="Start of selection"></button><button id="b" aria-label="End of selection"></button></div>'+
+  '<div class="rangeTime">'+seconds('from','Start',0)+seconds('to','End',.15)+'<span class="duration"><time id="length" aria-label="Selection duration"></time></span>'+ib('resetEdit','undo','Reset trim and crop')+'</div></div>'+
+  '<div class="row" id="task" hidden><progress class="grow" max="100"></progress><span id="pct"></span>'+btn('cancel','Cancel')+'</div></div>';
+ const v=video=$('video');movieActions();refreshFull();
+ v.volume=Math.min(1,Math.max(0,Number(localStorage.getItem('vol')??1)||0));v.muted=localStorage.getItem('mute')==='1';volumeUI();
+ v.onvolumechange=()=>{if(video===v)volumeUI()};
+ v.onloadedmetadata=()=>{
+  if(video!==v)return;
+  $('#playerError').hidden=true;$('#total').textContent=time(v.duration);$('#seek').max=v.duration;fillTrack('#seek');
+  resolution();
+  movieActions();if(edit)editMode(true);
+ };
+ v.onerror=()=>{if(v===video){$('#playerError').hidden=false;$('#playerError').textContent='Could not open MP4. Check the codec and file permissions.';movieActions()}};
+ v.ontimeupdate=()=>{if(video===v)position()};
+ v.onpause=v.onplay=()=>{if(v===video){$('[data-do=play]').innerHTML=icon(v.paused?'play':'pause',true);showControls();tickPlayback(v)}};
+ v.onclick=play;$('.stage').ondblclick=e=>{if(!e.target.matches('i')&&!exporting)send('full')};
+ $('#volume').oninput=e=>{if(v.volume>0)localStorage.setItem('audibleVolume',v.volume);v.volume=+e.target.value;v.muted=false};
+ $('#seek').oninput=e=>{if(v.readyState)v.currentTime=editing?clamp(+e.target.value,lo,hi):+e.target.value;position()};
+ $('#rate').onchange=e=>v.playbackRate=+e.target.value;
+ $('#ratio').onchange=e=>setAspect(+e.target.value);
+ for(const id of ['from','to'])$('#'+id).onchange=e=>trim(id==='from',e.target.valueAsNumber);
+ for(const id of ['a','b'])$('#'+id).onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();e.stopPropagation();trim(id==='a',(id==='a'?lo:hi)+(e.key==='ArrowRight'?.05:-.05))}};
+ $('.track').onpointerdown=trackDrag;
+ $('#crop').onpointerdown=cropDrag;$('#crop').onkeydown=moveCrop;
+ if(meta?.poster)v.poster=meta.poster;v.src=c.url;
+ if(!edit)v.play().catch(()=>{});
+}
+function movieActions(){
+ if(!clip)return;
+ const id=clip.id;
+ $('#movieActions').innerHTML=exporting?'<small>Exporting MP4</small>':editing?
+ btn('endEdit','Cancel','','bare')+btn('export','Save','','save-copy','Save an edited copy'):
+ ib('star:'+id,'star','Favorite',stars.includes(id)?'accent':'')+ib('reveal:'+id,'folder','Show in folder')+ib('delete:'+id,'bin','Move to bin')+btn('beginEdit','Edit','','', 'Trim and crop video',video.duration>=.15&&!video.error?'':'disabled');
+}
+function fillTrack(id){
+ const input=$(id);
+ const percent=100*(input.value-input.min)/Math.max(.001,input.max-input.min);
+ input.style.setProperty('--fill',Math.min(100,Math.max(0,percent))+'%')
+}
+function toggleMute(){
+ if(!video)return;
+ // A zero gain slider and the media mute flag sound identical to the user.
+ if(video.volume===0){
+  const last=Number(localStorage.getItem('audibleVolume'));
+  video.volume=last>0&&last<=1?last:.5;
+  video.muted=false
+ }else video.muted=!video.muted
+}
+function volumeUI(){
+ if(!video)return;
+ if(video.volume>0)localStorage.setItem('audibleVolume',video.volume);
+ localStorage.setItem('vol',video.volume);localStorage.setItem('mute',video.muted?1:0);
+ $('#volume').value=video.muted?0:video.volume;fillTrack("#volume");
+ $('[data-do=mute]').innerHTML=icon(video.muted||!video.volume?'mute':'sound')
+}
+let playbackFrame=0;
+function tickPlayback(v){
+ cancelAnimationFrame(playbackFrame);
+ if(video!==v||v.paused)return;
+ if(editing&&(v.currentTime>=hi||v.currentTime<lo-.02)){
+  v.pause();v.currentTime=lo;position();return
+ }
+ position();playbackFrame=requestAnimationFrame(()=>tickPlayback(v))
+}
+function resolution(){
+ if(!video||!video.videoWidth)return;
+ const dims=editing&&crop?evenCrop():{width:video.videoWidth,height:video.videoHeight};
+ $('#res').textContent=dims.width+' × '+dims.height+(editing?'':'  ·  '+size(clip.bytes))
+}
+function position(){
+ const label=time(video.currentTime,editing);
+ if($('#elapsed').textContent!==label)$('#elapsed').textContent=label;
+ if(editing){
+  const marker=$('#head');
+  if(!video.paused)marker.hidden=true;
+  if(!marker.hidden)marker.style.left=100*video.currentTime/video.duration+'%'
+ }
+ else{$('#seek').value=video.currentTime;fillTrack('#seek')}
+}
+function play(){
+ if(!video||video.error||exporting)return;
+ if(video.paused){if(editing&&(video.currentTime<lo||video.currentTime>=hi-.01))video.currentTime=lo;video.play().catch(()=>toast('Video unavailable.',true))}
+ else video.pause()
+}
+function closePlayer(){
+ stopStrip();cancelAnimationFrame(playbackFrame);
+ if(full)send('full');
+ if(video){const old=video;video=null;old.pause();old.removeAttribute('src');old.load()}
+ clip=null;editing=false;clearTimeout(idleTimer);document.body.classList.remove('idle','full','watching')
+}
+function editMode(on){
+ if(on&&(!video.duration||video.duration<.15))return;
+ video.pause();editing=on;$('#edit').hidden=$('#crop').hidden=!editing;
+ $('.deck').classList.toggle('cutting',on);
+ $('.ratio').hidden=!on;
+ $('#seek').hidden=on;showControls();refreshFull();
+ $('#total').textContent=time(video.duration,on);
+ if(on){resetEdit();buildStrip(video)}else{stopStrip();resolution()}
+ movieActions();position()
+}
+let stripVideo;
+function stopStrip(){
+ const decoder=stripVideo;if(!decoder)return;
+ stripVideo=null;decoder.onseeked=decoder.onloadedmetadata=decoder.onerror=null;
+ decoder.removeAttribute('src');decoder.load()
+}
+// A separate muted decoder seeks through the source without disturbing playback.
+// The strip is a single small bitmap. Only one seek can be outstanding.
+function buildStrip(source){
+ stopStrip();
+ const canvas=$('.frames canvas');
+ const ctx=canvas.getContext('2d',{alpha:false});
+ if(!ctx||!source.videoWidth)return;
+ const count=9,h=78,w=Math.max(1,Math.round(h*canvas.clientWidth/Math.max(1,canvas.clientHeight)/count)),scale=Math.max(w/source.videoWidth,h/source.videoHeight);
+ canvas.classList.remove('ready');delete canvas.dataset.frames;
+ canvas.width=w*count;canvas.height=h;
+ const dw=source.videoWidth*scale,dh=source.videoHeight*scale;
+ const decoder=stripVideo=document.createElement('video');
+ let i=0;
+ function seek(){
+  if(stripVideo!==decoder||!canvas.isConnected)return;
+  decoder.currentTime=source.duration*(i+.5)/count
+ }
+ decoder.muted=true;decoder.preload='metadata';
+ decoder.onloadedmetadata=seek;
+ decoder.onerror=()=>{if(stripVideo===decoder)stopStrip()};
+ decoder.onseeked=()=>{
+  if(stripVideo!==decoder||video!==source)return;
+  ctx.save();ctx.beginPath();ctx.rect(i*w,0,w,h);ctx.clip();
+  ctx.drawImage(decoder,i*w+(w-dw)/2,(h-dh)/2,dw,dh);ctx.restore();
+  canvas.dataset.frames=String(++i);
+  if(i===count){canvas.classList.add('ready');stopStrip()}
+  else seek()
+ };
+ decoder.src=source.currentSrc||source.src
+}
+function resetEdit(){lo=0;hi=video.duration;$('#ratio').value=0;syncChoice($('#ratio'));setAspect(0);rangeUI()}
+function rangeUI(){
+ $('#head').hidden=true;
+ const a=100*lo/video.duration,b=100*hi/video.duration;
+ $('#band').style.left=$('#a').style.left=a+'%';$('#b').style.left=b+'%';$('#band').style.width=b-a+'%';
+ $('#from').value=lo.toFixed(2);$('#to').value=hi.toFixed(2);$('#length').textContent=time(hi-lo,true);position()
+}
+const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+function trim(left,t){
+ if(!Number.isFinite(t)){rangeUI();return}
+ video.pause();if(left)lo=clamp(t,0,hi-.15);else hi=clamp(t,lo+.15,video.duration);
+ video.currentTime=left?lo:hi;rangeUI()
+}
+function trackDrag(e){
+ if(!e.isPrimary||e.button!==0||!video.duration||exporting)return;
+ video.pause();
+ const bar=$('.track'),box=bar.getBoundingClientRect();
+ const timeAt=x=>clamp((x-box.left)/box.width,0,1)*video.duration;
+ // The enlarged targets may overlap on very short selections. Keep both ends accessible.
+ const t0=timeAt(e.clientX);
+ const id=['a','b'].includes(e.target.id)?(Math.abs(t0-lo)<Math.abs(t0-hi)?'a':'b'):'';
+ const delta=id==='a'?lo-t0:id==='b'?hi-t0:0;
+ bar.setPointerCapture(e.pointerId);
+ const drag=p=>{
+  const t=timeAt(p.clientX)+delta;
+  if(id){trim(id==='a',t);return}
+  video.currentTime=clamp(t,lo,hi);
+  // Only an explicit frame selection has an indicator. Never paint over an edge.
+  $('#head').hidden=t<=lo||t>=hi;
+  position()
+ };
+ bar.onpointermove=drag;bar.onlostpointercapture=()=>bar.onpointermove=null;drag(e)
+}
+function setAspect(r){
+ aspect=r;let w=video.videoWidth,h=video.videoHeight;
+ if(r){w=Math.min(w,h*r);h=w/r}
+ crop={x:(video.videoWidth-w)/2,y:(video.videoHeight-h)/2,width:w,height:h};layoutCrop()
+}
+function scaleVideo(){return Math.min(video.clientWidth/video.videoWidth,video.clientHeight/video.videoHeight)}
+function evenCrop(){
+ const even=n=>Math.floor(n/2)*2;
+ return {x:even(crop.x),y:even(crop.y),width:even(crop.width),height:even(crop.height)}
+}
+function layoutCrop(){
+ if(!video||!editing)return;
+ const s=scaleVideo(),x=(video.clientWidth-video.videoWidth*s)/2,y=(video.clientHeight-video.videoHeight*s)/2;
+ Object.assign($('#crop').style,{left:x+crop.x*s+'px',top:y+crop.y*s+'px',width:crop.width*s+'px',height:crop.height*s+'px'});
+ resolution();
+}
+function adjust(b,side,dx,dy){
+ const W=video.videoWidth,H=video.videoHeight;
+ if(!side)crop={...b,x:clamp(b.x+dx,0,W-b.width),y:clamp(b.y+dy,0,H-b.height)};
+ else{
+  const west=side.includes('w'),north=side.includes('n'),x=b.x+(west?b.width:0),y=b.y+(north?b.height:0);
+  let mx=west?x:W-x,my=north?y:H-y;
+  let w=clamp(b.width+dx*(west?-1:1),16,mx),h=clamp(b.height+dy*(north?-1:1),16,my);
+  if(aspect){w=clamp(Math.abs(dx)>=Math.abs(dy)?w:h*aspect,Math.max(16,16*aspect),Math.min(mx,my*aspect));h=w/aspect}
+  crop={x:west?x-w:x,y:north?y-h:y,width:w,height:h}
+ }
+ layoutCrop()
+}
+function cropDrag(e){
+ const box=$('#crop'),s=scaleVideo(),b={...crop};box.setPointerCapture(e.pointerId);box.classList.add('moving');
+ box.onpointermove=p=>adjust(b,e.target.dataset.side,(p.clientX-e.clientX)/s,(p.clientY-e.clientY)/s);
+ box.onlostpointercapture=()=>{box.onpointermove=null;box.classList.remove('moving')}
+}
+function moveCrop(e){
+ const vec={ArrowUp:[0,-2],ArrowDown:[0,2],ArrowRight:[2,0],ArrowLeft:[-2,0]}[e.key];if(!vec)return;
+ e.preventDefault();e.stopPropagation();adjust(crop,e.shiftKey?'se':'',...vec)
+}
+function progress(val){
+ if(!clip)return;exporting=val!==null;
+ if(exporting)stopStrip();else if(editing)buildStrip(video);
+ $('.ratio').hidden=exporting||!editing;
+ $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
+ $('#crop').hidden=exporting||!editing;
+ $('#pct').textContent=Math.round(val)+'%';$('progress').value=val;
+ $('[data-do=return]').disabled=exporting;movieActions();layoutCrop();
+}
+function refreshStrip(){
+ if(!video||!editing||exporting)return;
+ const c=$('.frames canvas');
+ if(Math.abs(c.width/c.height-c.clientWidth/Math.max(1,c.clientHeight))>.1)buildStrip(video)
+}
+function refreshFull(){
+ const b=$('.playerbar [data-do=full]');if(!b)return;
+ b.innerHTML=icon(full?'restore':'expand');
+ b.dataset.tip=full?'Exit full screen · Esc':'Full screen · F';
+ b.setAttribute('aria-label',b.dataset.tip);b.setAttribute('aria-pressed',String(full))
+}
+function showControls(){
+ clearTimeout(idleTimer);document.body.classList.remove('idle');
+ if(full&&video&&!editing&&!video.paused)idleTimer=setTimeout(()=>{if(!activeChoice)document.body.classList.add('idle')},2400)
+}
+document.addEventListener('pointermove',()=>{if(full)showControls()});
+let resizeTimer;
+window.addEventListener('resize',()=>{
+ layoutCrop();
+ clearTimeout(resizeTimer);
+ if(editing)resizeTimer=setTimeout(refreshStrip,140)
+});
+function playerKey(e){
+ if(!video||exporting)return;
+ if(e.key==='Escape'){if(full)send('full');else if(editing)editMode(false);else go(backPage);return}
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.target.matches('input,select')||e.target.matches('button')&&e.code==='Space')return;
+ switch(e.code){
+  case 'Space':case 'KeyK':play();break;
+  case 'KeyM':toggleMute();break;
+  case 'KeyF':send('full');break;
+  case 'ArrowLeft':case 'ArrowRight':$('#head').hidden=true;if(video.duration)video.currentTime=clamp(video.currentTime+(e.code==='ArrowLeft'?-1:1)*(e.shiftKey?.1:5),editing?lo:0,editing?hi:video.duration);break;
+  default:return
+ }
+ e.preventDefault();showControls()
+}

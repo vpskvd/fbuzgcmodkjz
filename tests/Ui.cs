@@ -1,0 +1,425 @@
+using System.Diagnostics;
+using Microsoft.Web.WebView2.Core;
+using System.Text.Json;
+namespace Retracement;
+internal sealed partial class Shell{
+    protected override bool ShowWithoutActivation=>Environment.GetCommandLineArgs().Contains("--away");
+    internal static bool Comparing=>Environment.GetCommandLineArgs().Contains("--compare");
+    internal async Task LayoutPreview(){
+        tray.Visible=false;
+        for(int i=0;i<60&&!ready;i++)await Task.Delay(100);
+        if(!ready||core==null)return;
+        await Task.Delay(650);
+        await core.ExecuteScriptAsync("change('captureTarget','SpecificWindows');document.title='Layout preview';$('#arm').disabled=true;");
+        Text="Retracement · Layout preview";
+    }
+    internal async Task Snapshots(bool small){
+        var watchTime=Stopwatch.StartNew();
+        try{
+            async Task<string> Js(string expression)=>await core!.ExecuteScriptAsync(expression);
+            async Task Wait(string expression){
+                for(int i=0;i<100;i++){if(core!=null && await Js(expression)=="true")return;await Task.Delay(70);}
+                throw new Exception("Timeout "+expression+" "+(core==null?"null":await Js("document.body.innerText.slice(0,350)")));
+            }
+            await Wait("!!document.querySelector('#clock')");
+            Checks.Log("First home "+Program.SinceStart.ElapsedMilliseconds+" ms; hotkey registered "+registered);
+            if(small)Size=new(776,540);
+            await Js("window.errors=[];addEventListener('error',e=>errors.push(e.message));");
+            async Task Snap(string id,string code=""){
+                if(code!="")await Js(code);
+                await Task.Delay(360);
+                await Js("document.getAnimations().forEach(x=>x.finish())");
+                string name=(small?"s-":"")+id;
+                using var f=File.Create(Path.Combine(Checks.Root,name+".png"));
+                await core!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
+                Checks.Log(name+" "+await Js("JSON.stringify([innerWidth,innerHeight,document.querySelector('main').scrollWidth,document.querySelector('main').scrollHeight,$$('.control>span:first-child,.navgroup button,.setting button,.toolbar button,.control button,.segments button,.field>.trim,.strip button').filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.textContent),errors])"));
+            }
+            await Js("document.getAnimations().forEach(x=>x.finish())");
+            await Snap("home");
+            await Snap("indicator","$('#live').hidden=false;$('#live').innerHTML='<span>Recording</span>'");
+            await Js("statusLabel()");
+            await Wait("document.fonts.check('500 12.5px Retracement')&&getComputedStyle(document.body).textRendering.toLowerCase()==='geometricprecision'");
+            Checks.Log("PASS studio typeface and precision text rendering");
+
+
+            void MenuImage(string name){
+                BuildMenu();
+                if(menu.Renderer is not TrayRenderer renderer||!renderer.Ready(menu.DeviceDpi))throw new Exception("Tray text bitmap unavailable");
+                menu.Size=menu.GetPreferredSize(Size.Empty);menu.PerformLayout();
+                using var image=new Bitmap(menu.Width,menu.Height);
+                menu.DrawToBitmap(image,new Rectangle(Point.Empty,menu.Size));
+                image.Save(Path.Combine(Checks.Root,name+".png"));
+            }
+            MenuImage("tray");
+            if(OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)){
+                if(borderResult!=0)throw new Exception("DWM border was not disabled");
+                Checks.Log("PASS DWMWA_COLOR_NONE");
+            }
+            Checks.Log("Motion baseline "+await Js("JSON.stringify([matchMedia('(prefers-reduced-motion: reduce)').matches,getComputedStyle($('#arm'),'::after').transitionDuration,document.visibilityState])"));
+            await Js("window.keyTest=(key,extras)=>!document.dispatchEvent(new KeyboardEvent('keydown',{key,...extras,bubbles:true,cancelable:true}))");
+            await Wait("keyTest('Tab')&&keyTest('Tab',{shiftKey:true})&&keyTest('Alt',{altKey:true})&&keyTest('s',{altKey:true})&&!keyTest('x',{})");
+            if(Bind(new Settings{HotkeyModifiers=1,HotkeyVk=121}))throw new Exception("Alt shortcut bound");
+            Checks.Log("PASS Tab / Shift+Tab / Alt cancellation and Alt registration guard");
+            if(await Js("errors.length")!="0")throw new Exception("Key test raised "+await Js("errors.join()"));
+            Checks.Log("fonts "+await Js("JSON.stringify([...document.fonts].map(f=>[f.family,f.weight,f.status]))"));
+            await Js("window.field=k=>document.querySelector('[data-key='+k+']').nextElementSibling; window.pick=i=>choices.children[i].click();");
+            // Sample live frames before any screenshot helper can finish transitions.
+            await Js("""
+                window.framesFor=(name,read,duration=530)=>{
+                  const start=performance.now(), values=[];window[name]=null;
+                  const frame=()=>{
+                    values.push(read());
+                    if(performance.now()-start<duration)requestAnimationFrame(frame);
+                    else window[name]=[values.length,new Set(values).size,Math.min(...values),Math.max(...values)]
+                  };
+                  frame()
+                };
+                window.motionOn=motionTime('--page')>0;
+                window.oldRail=$('nav [data-do=library]');
+                window.cursorToggle=$('[data-key=captureCursor]');
+                cursorToggle.focus();
+                framesFor('knob',()=>Number(new DOMMatrixReadOnly(getComputedStyle(cursorToggle,'::after').transform).m41.toFixed(2)));
+                cursorToggle.click()
+                """);
+            await Wait("!!window.knob");
+            Checks.Log("Switch frames, distinct, min, max "+await Js("knob"));
+            await Wait("(!motionOn||knob[1]>2)&&getComputedStyle(cursorToggle).outlineStyle==='none'&&getComputedStyle(cursorToggle).boxShadow==='none'");
+            await Js("cursorToggle.click();field('frameRate').click();framesFor('listFade',()=>+getComputedStyle(choices).opacity);");
+            await Wait("!!window.listFade");
+            Checks.Log("List frames, distinct, min, max "+await Js("listFade"));
+            await Wait("(!motionOn||listFade[1]>2)&&getComputedStyle(field('frameRate')).outlineStyle==='none'&&choices.offsetHeight===105");
+            await Js("keyTest('End');keyTest('Enter')");
+            await Wait("!activeChoice&&draft.frameRate===120&&field('frameRate').innerText==='120 FPS'");
+            await Js("field('frameRate').click();pick(1);field('encoderChoice').click();pick(2)");
+            await Wait("draft.frameRate===60&&draft.encoderChoice==='Software'");
+            await Js("field('encoderChoice').click();pick(0);field('captureMethod').click();pick(1);");
+            await Wait("draft.captureMethod==='Wgc'");
+            await Js("field('captureMethod').click();pick(0);field('captureMonitorIndex').click();keyTest('Escape')");
+            await Wait("!activeChoice && !dirty");
+            Checks.Log("PASS selectors, arrows, Escape and neutral focus");
+            await Js("""
+                framesFor('branch',()=>$('#collections').getBoundingClientRect().height,750);
+                oldRail.click();
+                window.routeFrames=[];
+                window.viewportBefore=$('main').getBoundingClientRect().height;
+                window.viewportDuring=[];
+                if (transition)transition.ready.then(()=>{window.viewportDuring=[$('main').getBoundingClientRect().height,getComputedStyle($('main')).viewTransitionName,parseFloat(getComputedStyle(document.documentElement,'::view-transition-group(studio)').height)]})
+                document.addEventListener('animationstart',e=>{if(e.pseudoElement?.includes('view-transition'))routeFrames.push(e.animationName)})
+                """);
+            await Wait("!!window.branch&&page==='library'&&!transition");
+            Checks.Log("Branch frames, distinct, min, max, transition events "+await Js("[branch,routeFrames]"));
+            await Wait("(!motionOn||branch[1]>2)&&oldRail.isConnected&&!$('#collections').inert&&$('nav [aria-current]').dataset.do==='allClips'&&!$('#filter')");
+            await Js("oldRail.click()");
+            await Wait("!$('#collections').inert&&$('#collections').offsetHeight>60&&$('nav [aria-current]').dataset.do==='allClips'");
+            Checks.Log("PASS active Library remains expanded on a second click");
+            await Js("$('nav [data-do=home]').click()");
+            await Wait("!!$('#clock')&&!transition&&$('#collections').offsetHeight===0&&oldRail.isConnected");
+            Checks.Log("PASS rail persistence and collapse");
+            Checks.Log("Transition height "+await Js("[viewportBefore,viewportDuring]"));
+            await Wait("!motionOn || !document.startViewTransition || (viewportDuring[0]===viewportBefore&&viewportDuring[1]==='studio'&&Math.abs(viewportDuring[2]-viewportBefore)<1)");
+            await Snap("insideHint","describe($('#arm').closest('.control'))");
+            await Wait("$('#tip canvas')?.width===Math.round(286*devicePixelRatio)");
+            await Js("hideTip()");
+            await Snap("quality","field('qualityPreset').click()");
+            await Wait("Math.abs(choices.getBoundingClientRect().top+choices.offsetHeight/2-field('qualityPreset').getBoundingClientRect().top-field('qualityPreset').offsetHeight/2)<1");
+            await Wait("$$('select').every(el=>el.hidden&&el.nextElementSibling.matches('.field'))&&choices.querySelectorAll('[aria-selected=true]').length===1");
+            Checks.Log("PASS centered custom listbox and hidden native surfaces");
+            await Js("pick(2)");
+            await Wait("draft.qualityPreset==='High'&&field('qualityPreset').innerText==='High'");
+            await Snap("help","describe(field('qualityPreset').closest('.control'))");
+            if(!File.Exists(Path.Combine(Checks.Root,"quality-hint.png"))||hint?.Visible!=true)throw new Exception("Native tooltip not rendered");
+            var workspace=new Rectangle(0,0,1920,1080);
+            var card=new Size(266,90);
+            var placed=RowHint.PlaceCard(workspace,1360,322,card,10,5,21);
+            var edge=RowHint.PlaceCard(workspace,1918,1030,card,10,5,21);
+            if(placed.X+10!=1365||placed.Y+55!=322||edge.X+276>1920||edge.Y+100>1009)throw new Exception("Hint bounds");
+            Checks.Log("PASS right-edge hint and constrained fallback");
+            await Js("hideTip()");
+            await Snap("source","field('captureTarget').click()");
+            if(hint?.Visible==true)throw new Exception("Native tooltip did not close");
+            Checks.Log("PASS owned tooltip window shown and dismissed");
+            await Js("closeChoices()");
+            await Wait("$('.mark').complete&&$('.mark').naturalWidth===144&&!!$('.commitKey')&&!$('.user')&&!$('#apply')&&cfg.captureTarget==='Display'");
+            if(Region!=null)throw new Exception("Window shape");
+            Checks.Log("PASS compositor corners requested without region, Khanda emblem and default Display");
+            await Js("window.queryTerm=q=>{finder();$('#find').value=q;$('#find').dispatchEvent(new InputEvent('input'))}");
+            await Snap("find","queryTerm('fps')");
+            await Wait("found[0].name==='Frame Rate'&&ranked('qualty')[0].name==='Quality'&&ranked('microphne')[0].name==='Microphone'&&ranked('check update')[0].name==='Check Update'");
+            await Js("queryTerm('theme');$('#matches button').click()");
+            await Wait("tab==='app'&&page==='settings'&&!$('#preferences').inert&&!transition");
+            await Js("$('nav [data-do=settings]').click()");
+            await Wait("tab==='app'&&!$('#preferences').inert&&$('#preferences').offsetHeight>85");
+            await Js("$('nav [data-do=library]').click()");
+            await Wait("!$('#collections').inert&&$('#preferences').inert&&!transition");
+            await Js("$('nav [data-do=settings]').click()");
+            await Wait("tab==='games'&&!$('#preferences').inert&&$('#collections').inert&&!transition");
+            Checks.Log("PASS ranked settings, alias, typo, jump and persistent settings branch");
+            await Snap("games","dismiss();go('settings','games')");
+            await Snap("gameFields","change('captureTarget','SpecificWindows');go('home')");
+            await Wait("$$('.workspace .surface').every(el=>el.offsetWidth===$('.workspace .surface').offsetWidth)&&$$('.field span').every(el=>el.scrollWidth<=el.clientWidth+1)");
+            await Wait("$$('.control').every(el=>{const [a,b]=Array.from(el.children,x=>x.getBoundingClientRect());return Math.abs(a.top+a.height/2-b.top-b.height/2)<.55})");
+            Checks.Log("PASS symmetric columns and aligned control centers");
+            await Task.Delay(750);
+            await Wait("dirty&&cfg.captureTarget==='Display'&&draft.captureTarget==='SpecificWindows'&&$('.commitKey.pending')!==null");
+            await Js("$('.commitKey').click()");
+            await Wait("!dirty&&!busy&&cfg.captureTarget==='SpecificWindows'");
+            if(Store.Read<Settings>("settings").CaptureTarget!="SpecificWindows")throw new Exception("Target not persisted");
+            Checks.Log("PASS manual target commit after draft delay");
+            await Js("""
+                window.stable=[$('.workspace'),$('nav'),$('.toolbar'),field('qualityPreset'),$('#arm')];
+                window.saveY=$('main').scrollTop;window.savedTop=field('qualityPreset').getBoundingClientRect().top;
+                $('#toast').replaceChildren();window.pageChanges=0;
+                window.monitorSave=new MutationObserver(()=>pageChanges++);
+                monitorSave.observe($('#view'),{childList:true});
+                framesFor('saveOpacity',()=>+getComputedStyle($('#view')).opacity,620)
+                """);
+            await core!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent","""{"type":"keyDown","key":"s","code":"KeyS","modifiers":2,"windowsVirtualKeyCode":83}""");
+            await core!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent","""{"type":"keyUp","key":"s","code":"KeyS","modifiers":2,"windowsVirtualKeyCode":83}""");
+            await Wait("!busy&&!dirty&&!!window.saveOpacity&&$('#toast').textContent.includes('Settings saved.')");
+            await Wait("!pageChanges&&stable.every(el=>el.isConnected)&&!transition&&saveOpacity[2]===1&&saveY===$('main').scrollTop&&field('qualityPreset').getBoundingClientRect().top===savedTop");
+            Checks.Log("PASS Ctrl+S stable DOM, scroll and field Y, opacity samples "+await Js("saveOpacity"));
+            await Js("monitorSave.disconnect()");
+            await Snap("applied");
+            await Js("$('#toast').replaceChildren();go('home',null,true);field('captureTarget').click();pick(0)");
+            await Wait("draft.captureTarget==='Display'&&!!field('captureMethod')");
+            await Js("field('captureTarget').click();pick(1)");
+            await Wait("draft.captureTarget==='SpecificWindows'&&!dirty");
+            await Snap("audio","go('settings','audio',true)");
+            if(await Js("hw.perApp&&!!$('.segments')")=="true"){
+                await Js("""
+                  window.sourceTabs=$('.segments');
+                  framesFor('thumbMotion',()=>new DOMMatrix(getComputedStyle(sourceTabs,'::before').transform).m41);
+                  sourceTabs.lastElementChild.click()
+                """);
+                await Wait("!!window.thumbMotion&&sourceTabs.isConnected&&draft.systemAudioMode==='SelectedApps'&&!!$('#audioExe')&&(!motionOn||thumbMotion[1]>2)");
+                Checks.Log("PASS audio selection motion "+await Js("thumbMotion"));
+                await Js("""
+                   window.micBefore=$('[data-key=recordMicrophone]');
+                   window.audioField=$('#audioExe');audioField.value='keep.exe';
+                   $('[data-do=hardware]').click()
+                """);
+                await Wait("!micBefore.isConnected&&audioField.isConnected&&audioField.value==='keep.exe'");
+                Checks.Log("PASS refresh microphone list with Select Apps open retains unfinished text");
+                await Js("sourceTabs.firstElementChild.click()");
+                await Wait("draft.systemAudioMode==='All'&&!$('#audioExe')&&!dirty");
+            }
+            await Snap("microphone","if(!draft.recordMicrophone)$('[data-key=recordMicrophone]').click()");
+            await Snap("device","field('microphone').click()");
+            await Js("pick(choices.children.length-1)");
+            await Wait("draft.microphone===$('[data-key=microphone]').value");
+            await Js("field('microphone').click();pick(0)");
+            await Js("closeChoices();$('[data-key=recordMicrophone]').click()");
+            await Snap("storage" ,"go('settings','storage')");
+            await Snap("app","go('settings','app')");
+            await Js("$('[data-do=pick]').click();keyTest('Control',{ctrlKey:true})");
+            await Wait("picking&&$('[data-do=pick]').textContent==='Ctrl +'");
+            await Js("keyTest('Shift',{ctrlKey:true,shiftKey:true})");
+            await Wait("$('[data-do=pick]').textContent==='Ctrl + Shift +'");
+            await Js("document.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',ctrlKey:true,bubbles:true}))");
+            await Wait("$('[data-do=pick]').textContent==='Ctrl +'");
+            await Js("keyTest('Escape')");
+            await Wait("!picking&&!dirty");
+            Checks.Log("PASS held shortcut modifiers, key release and cancel");
+            if(Environment.GetCommandLineArgs().Contains("--check-release")){
+                await Js("$('[data-do=checkUpdate]').click()");
+                await Wait("!!release.message&&!release.pending");
+                Checks.Log("Manual release response "+await Js("release.message"));
+                await Snap("release");
+            }
+            if(!small)await Wait("document.querySelector('main').scrollHeight===document.querySelector('main').clientHeight");
+            await Wait("!$('[data-key=still]')&&!$('[data-key=dense]')&&!$('[data-do=\"section:kit\"]')&&$('[data-do=checkUpdate]')!==null");
+            await Js("window.themeAnchor=$('[data-key=notify]');$('[data-do=\"set:theme:light\"]').click();window.themeAnims=document.getAnimations().filter(x=>x.transitionProperty==='border-bottom-color').length");
+            await Wait("!themeAnims&&themeAnchor.isConnected&&draft.theme==='light'&&!dirty");
+            await Snap("lightApp");MenuImage("lightTray");
+            await Snap("light","go('home')");
+            await Snap("lightOptions","field('frameRate').click()");
+            await Js("closeChoices();change('theme','dark');change('captureTarget','Display');$('.commitKey').click()");
+            await Wait("cfg.captureTarget==='Display'&&cfg.theme==='dark'&&!dirty");
+            Checks.Log("PASS in-place theme swap, no transitional borders, restored Display");
+            await Js("change('replayDurationSeconds',3)");
+            await Task.Delay(650);
+            await Wait("dirty&&!!invalidDraft()&&!$('[data-do=revert]').hidden");
+            await Js("$('[data-do=revert]').click()");
+            await Wait("!dirty&&draft.replayDurationSeconds===cfg.replayDurationSeconds");
+            Checks.Log("PASS invalid input and revert");
+            if(index.Count>0){
+                await Js("$('[data-do=library]').click()");
+                await Wait("!!document.querySelector('.poster img')");
+                await Js("$('#toast').replaceChildren()");
+                await Snap("library");
+                await Js("pending.add('no-longer-indexed');send('meta',{id:'no-longer-indexed'})");
+                await Wait("!pending.has('no-longer-indexed')&&!details.has('no-longer-indexed')");
+                await Js("window.retryId=clips[0].id;details.set(retryId,{id:retryId,error:true});drawClips();send('scan')");
+                await Wait("!!details.get(retryId)?.poster&&!!$('.poster img')");
+                await Js("$('#toast').replaceChildren()");
+                Checks.Log("PASS metadata queue releases stale requests, refresh retries failed thumbnails");
+                await Wait("getComputedStyle($('.poster img')).objectFit==='cover'&&getComputedStyle($('.poster')).borderTopWidth==='0px'&&getComputedStyle($('#results')).scrollbarWidth==='none'");
+                await Wait("gameName('counter-strike global offensive')==='CS:GO'&&gameName('counter-strike 2')==='CS2'&&gameName('Grand Theft Auto V Enhanced')==='GTA V'&&gameName('grand theft auto vi')==='GTA VI'&&gameName('wuthering waves')==='WUWA'&&gameName('zenless zone zero')==='ZZZ'&&gameTerms('counter-strike 2').includes('Counter-Strike 2')");
+                Checks.Log("PASS edge-to-edge thumbnails, no border, scroll without visible scrollbar, six game aliases");
+                await Wait("Math.abs($('.foot').getBoundingClientRect().bottom-innerHeight)<.1");
+                await Js("$('#results .tiles').innerHTML=$('#results .tiles').innerHTML.repeat(15);$('#results').scrollTop=560");
+                await Wait("$('#results').scrollTop>0 && Math.abs($('.foot').getBoundingClientRect().bottom-innerHeight)<.1");
+                await Js("$('#results').scrollTop=0;drawClips()");
+                Checks.Log("PASS library footer stays pinned on overflow");
+                await Js("$('#games').nextElementSibling.click();pick(1)");
+                await Wait("game!=='' && game===$('#games').value");
+                await Js("$('#games').nextElementSibling.click();pick(0)");
+                await Wait("game===''");
+                await Snap("sort","$('#sort').nextElementSibling.click()");
+                await Js("pick(1)");
+                await Wait("sort==='old'&&$('#sort').value==='old'");
+                await Js("$('#sort').nextElementSibling.click();pick(0)");
+                await Wait("sort==='new'");
+                await Wait("$$('.clip-meta').every(el=>el.scrollWidth<=el.clientWidth+1)");
+                Checks.Log("PASS category, sort and clip metadata bounds");
+                await Js("$('.poster').closest('article').querySelector('[data-do^=\"options:\"]').click();$('#pop [data-do^=\"star:\"]').click()");
+                await Wait("stars.includes(clips[0].id)");
+                await Js("$('nav [data-do=favorites]').click()");
+                await Wait("document.querySelectorAll('.poster').length===1");
+                await Snap("favorites");
+                await Js("oldRail.click()");
+                await Wait("onlyStar&&!$('#collections').inert&&$('nav [aria-current]').dataset.do==='favorites'");
+                await Js("$('nav [data-do=allClips]').click()");
+                await Wait("!onlyStar && !!$('.poster')");
+                await Js("send('star',{id:clips[0].id})");
+                await Wait("!stars.includes(clips[0].id)");
+                Checks.Log("PASS favorites and filter");
+                await Snap("context","$('[data-do^=\"options:\"]').click()");
+                await Js("dismiss();$('.poster').click()");
+                await Task.Delay(1000);
+                Checks.Log("load "+await Js("JSON.stringify([errors,video?.readyState,video?.error?.message,video?.networkState,video?.src,video?.currentTime,video?.paused])"));
+                await Wait("!!video && video.readyState>=2");
+                Checks.Log("video "+await Js("JSON.stringify([video.duration,video.videoWidth,video.videoHeight,video.currentTime])"));
+                await Snap("player","video.pause();video.currentTime=.5");
+                await Wait("!!$('#rate').nextElementSibling.offsetWidth");
+                await Js("window.gain=$('#volume');gain.value=.42;gain.dispatchEvent(new Event('input'))");
+                await Wait("video.volume===.42&&!video.muted");
+                await Js("gain.value=0;gain.dispatchEvent(new Event('input'));$('[data-do=mute]').click()");
+                await Wait("video.volume===.42&&!video.muted&&+gain.value===.42");
+                await Js("document.body.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,code:'KeyM',ctrlKey:true}))");
+                await Wait("!video.muted");
+                await Js("gain.value=1;gain.dispatchEvent(new Event('input'))");
+                await Wait("$$('.playerbar svg.transport').length===3&&$$('.playerbar svg.transport').every(s=>s.clientWidth===16&&s.clientHeight===16)");
+                Checks.Log("PASS 16px playback icons, restore volume after zero, ignore modified M");
+                await Snap("speed","$('#rate').nextElementSibling.click()");
+                await Wait("choices.children.length===8&&choices.scrollHeight===choices.clientHeight&&choices.getBoundingClientRect().bottom<=$('#rate').nextElementSibling.getBoundingClientRect().top");
+                Checks.Log("PASS all eight speeds fit above the button");
+                await Js("pick(4)");
+                await Wait("video.playbackRate===1.25");
+                await Js("$('#rate').nextElementSibling.click();pick(3)");
+                var normal=Bounds;{
+                await Js("send('full')");
+                await Wait("full && video.currentTime>=.45 && $('#rail').offsetWidth===0 && $('.stage').getBoundingClientRect().y===0 && $('.stage').offsetHeight===innerHeight");
+                await Snap("fullPlayer");
+                await Js("send('full')");
+                await Wait("!full && video.currentTime>=.45");
+                if(Bounds!=normal||Region!=null)throw new Exception("Window not restored");
+                Checks.Log("PASS full + return");}
+                await Js("$('[data-do=beginEdit]').click();$('#ratio').nextElementSibling.click();$('#choices [data-index=\"4\"]').click();trim(true,.3)");
+                await Wait("$('.frames canvas.ready')?.dataset.frames==='9'&&stripVideo===null&&$('#seek').hidden&&$('#edit').offsetHeight>0");
+                await Wait("!!$('#ratio').nextElementSibling.offsetWidth&&aspect===1&&$('#ratio').nextElementSibling.innerText==='1:1'");
+                await Snap("editor");
+                await Wait("$('#head').hidden&&$('#a').offsetWidth===6&&$('[data-do=export]').innerText==='Save'");
+                Checks.Log("PASS no marker on editor entry or trim");
+                await Wait("$('.deck').getBoundingClientRect().bottom<=innerHeight&&$('.rangeTime').scrollWidth<=$('.rangeTime').clientWidth+1");
+                await Js("window.origCrop=JSON.stringify(crop);window.origVideo=video;$('#crop').classList.add('moving');$('[data-do=full]').click()");
+                await Wait("full&&!$(\u0027#rail\u0027).offsetWidth&&innerWidth>800&&$('#crop').offsetWidth>0&&editing&&$('.stage').getBoundingClientRect().bottom<=$('.deck').getBoundingClientRect().top");
+                if(Region!=null)throw new Exception("Fullscreen region");
+                await Snap("fullEdit");
+                await Wait("$('.track').offsetHeight<=50");
+                await Wait("getComputedStyle($('#crop'),'::before').content==='none'&&$('.deck').getBoundingClientRect().bottom<=innerHeight");
+                await Js("$('#crop').classList.remove('moving');keyTest('Escape')");
+                await Wait("!full&&innerWidth<=800&&editing&&origVideo===video&&JSON.stringify(crop)===origCrop&&lo===.3&&aspect===1");
+                if(Bounds!=normal)throw new Exception("Editor restore");
+                Checks.Log("PASS editor full, no grid, ESC, position and trim retained");
+                Checks.Log("PASS nine real frames, single timeline, crop, deck bounds and preview decoder release");
+                var track=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const b=$('.track').getBoundingClientRect();return [b.x,b.y+b.height/2,b.width]})()"))!;
+                async Task Mouse(string type,double fraction){
+                    await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type,x=track[0]+track[2]*fraction,y=track[1],button="left",buttons=type=="mouseReleased"?0:1,clickCount=1}));
+                }
+                await Mouse("mousePressed",.5);await Mouse("mouseReleased",.5);
+                await Wait("video.paused&&Math.abs(video.currentTime/video.duration-.5)<.01&&!$('#head').hidden");
+                await Wait("$('#a').offsetHeight===$('#head').offsetHeight&&$('#b').offsetHeight===$('#head').offsetHeight&&$('#head').offsetWidth===2&&getComputedStyle($('#head')).backgroundColor===getComputedStyle($('#a')).backgroundColor");
+                await Snap("frameSelected");
+                await Js("play()");
+                await Wait("!video.paused&&$('#head').hidden");
+                await Mouse("mousePressed",.4);await Mouse("mouseReleased",.4);
+                await Wait("video.paused&&!$('#head').hidden");
+                Checks.Log("PASS 2 px accent marker only on selected frame, paused on scrub and hidden on play");
+                await Mouse("mousePressed",1);await Mouse("mouseMoved",.72);await Mouse("mouseReleased",.72);
+                await Wait("Math.abs(hi/video.duration-.72)<.01");
+                await Wait("$('#head').hidden");
+                await Mouse("mousePressed",.5);await Mouse("mouseReleased",.5);
+                await Wait("!$('#head').hidden");
+                await Js("$('[data-do=resetEdit]').click()");
+                await Wait("$('#head').hidden&&lo===0&&hi===video.duration&&aspect===0&&$('#ratio').nextElementSibling.innerText==='Free'");
+                await Js("trim(true,.3);trim(false,.85);video.currentTime=.3;play()");
+                await Wait("!video.paused");
+                await Wait("video.paused&&Math.abs(video.currentTime-lo)<.03");
+                Checks.Log("PASS timeline seek, edge drag, reset, range playback and pause");
+                await Snap("confirm","$('[data-do=endEdit]').click();$('[data-do^=\"delete:\"]').click()");
+                await Js("$('[data-do=dismiss]').click();$('[data-do=beginEdit]').click();setAspect(1);trim(true,.3);trim(false,1.4);$('[data-do=export]').click()");
+                await Wait("page==='library' && !exporting");
+                if(lastFile==null||!File.Exists(lastFile))throw new Exception("Missing export");
+                var output=await Windows.Storage.StorageFile.GetFileFromPathAsync(lastFile);
+                var media=await output.Properties.GetVideoPropertiesAsync();
+                if(media.Width!=media.Height||media.Width==0||Math.Abs(media.Duration.TotalSeconds-1.1)>.25)throw new Exception("Bad output dimensions or duration");
+                Checks.Log($"PASS editor UI export {media.Width}x{media.Height} {media.Duration.TotalSeconds:F3} s");
+                await Js("go('home')");
+            }else{
+                await Snap("noClips","go('library')");
+                await Wait("Math.abs($('.foot').getBoundingClientRect().bottom-innerHeight)<.1");
+                await Wait("Math.abs($('.empty').getBoundingClientRect().x + $('.empty').clientWidth/2 - $('.empty .main').getBoundingClientRect().x - $('.empty .main').offsetWidth/2)<1");
+                await Js("go('home')");
+            }
+            await Snap("toast","$('#toast').replaceChildren();notifyUser('First message',{lifetime:30000});notifyUser('Second message',{lifetime:30000})");
+            await Wait("document.querySelectorAll('.toast-item').length===2 && document.querySelector('.toast-item').offsetWidth===310");
+            await Js("document.querySelector('.toast-close').click()");
+            await Wait("document.querySelectorAll('.toast-item').length===1");
+            Checks.Log("PASS notification stacking and dismissal");
+            await Js("""
+              $('#toast').replaceChildren();window.startNotice=performance.now();
+              notifyUser('Settings saved. Replay buffer restarted.');
+              const n=$('.toast-item');window.times=[];
+              const watch=new MutationObserver(()=>{
+                if(!n.isConnected){times.push(performance.now()-startNotice);watch.disconnect()}
+              });
+              watch.observe($('#toast'),{childList:true});
+              framesFor('noteFrames',()=>+getComputedStyle(n).opacity,300)
+            """);
+            await Wait("window.times?.length===1&&!!window.noteFrames");
+            await Wait("times[0]>=1950&&times[0]<2800&&(!motionOn||noteFrames[1]>2)");
+            Checks.Log("PASS toast removal ms, motion samples "+await Js("JSON.stringify([times[0],noteFrames])"));
+            await Js("""
+              notifyUser('Hover test',{lifetime:650});window.hoverNote=$('.toast-item');
+              setTimeout(()=>hoverNote.dispatchEvent(new Event('pointerenter')),380)
+            """);
+            await Task.Delay(900);
+            await Wait("hoverNote.isConnected");
+            await Js("window.leaveTime=performance.now();hoverNote.dispatchEvent(new Event('pointerleave'))");
+            await Wait("!hoverNote.isConnected&&performance.now()-leaveTime<630");
+            Checks.Log("PASS toast hover pauses and resumes remaining time");
+            await Js("go('settings','app');window.wasNotify=cfg.notify;$('[data-key=notify]').click()");
+            await Wait("!busy&&!dirty&&cfg.notify!==wasNotify");
+            if(Store.Read<Settings>("settings").Notify!=config.Notify)throw new Exception("Autosave failed");
+            Checks.Log("PASS notification preference autosaved");
+            await Js("go('home')");
+            using var proc=Process.GetCurrentProcess();var cpu=proc.TotalProcessorTime;
+            var ids=core!.Environment.GetProcessInfos().Select(t=>(int)t.ProcessId).Distinct().ToList();
+            long memory=0;double childCpu=0;
+            Dictionary<int,TimeSpan> usage=new();
+            foreach(int i in ids)try{using var p=Process.GetProcessById(i);usage[i]=p.TotalProcessorTime;}catch{}
+            watchTime.Restart();await Task.Delay(3000);proc.Refresh();
+            foreach(var pair in usage)try{using var p=Process.GetProcessById(pair.Key);memory+=p.WorkingSet64;childCpu+=(p.TotalProcessorTime-pair.Value).TotalMilliseconds;}catch{}
+            Checks.Log($"Idle {watchTime.ElapsedMilliseconds}ms ws host {proc.WorkingSet64/1048576} MiB + WebView {memory/1048576} MiB summed WS, CPU {((proc.TotalProcessorTime-cpu).TotalMilliseconds+childCpu)/watchTime.ElapsedMilliseconds/Environment.ProcessorCount*100:F2}% total");
+            await Js("go('settings','video');change('replayDurationSeconds',3);saveSettings(false)");
+            await Task.Delay(150);
+            if(Store.Read<Settings>("settings").ReplayDurationSeconds==3)throw new Exception("Invalid duration persisted");
+            Checks.Log("PASS invalid duration not stored");
+            await Js("go('home',null,true)");
+            if(await Js("errors.length")!="0")throw new Exception(await Js("errors.join()"));
+            Checks.Log("UI DONE");
+        }catch(Exception e){Checks.Log("UI FAIL "+e);Environment.ExitCode=1;}
+        finally{await Quit();}
+    }
+}

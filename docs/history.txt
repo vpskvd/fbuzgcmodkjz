@@ -1,0 +1,403 @@
+80191f3 2026-12-11 v1.2.3
+
+ Core.cs                              |   1 +
+ ExperimentalAppearance.cs            |  65 ++++++++++
+ Gallery.cs                           |  17 ++-
+ GalleryFilterStrip.cs                | 129 +++++++++++++++++++
+ MainWindow.ExperimentalDesign.cs     |  72 +++++++++++
+ MainWindow.xaml                      |  82 ++++++------
+ MainWindow.xaml.cs                   |  69 +++++------
+ Replay.csproj                        |   2 +-
+ Themes/Styles.xaml                   |  61 +++++----
+ mediaplayer/experimental-player.css  |  27 ++++
+ mediaplayer/experimental-player.js   |  33 +++++
+ mediaplayer/liquid-glass.LICENSE.txt |  21 ++++
+ mediaplayer/liquid-glass.js          | 233 +++++++++++++++++++++++++++++++++++
+ mediaplayer/player.html              |   3 +
+ mediaplayer/player.js                |   1 +
+ 15 files changed, 712 insertions(+), 104 deletions(-)
+fa58b12 2026-12-11 v1.2.2
+
+ Gallery.cs             |   1 +
+ MainWindow.xaml        |  43 +++++----
+ MainWindow.xaml.cs     | 149 ++++++++++---------------------
+ Replay.csproj          |   2 +-
+ Themes/Density.xaml    |   4 +-
+ Themes/Styles.xaml     | 237 ++++++++-----------------------------------------
+ mediaplayer/player.css |  12 +--
+ 7 files changed, 110 insertions(+), 338 deletions(-)
+1d1ab70 2026-12-11 v1.2.1
+
+ Gallery.cs            |  52 ++++++----------
+ GameCategoryLabels.cs | 166 ++++++++++++++++++++++++++++++++++++++++++++++----
+ MainWindow.xaml       |  42 +++++++++----
+ MainWindow.xaml.cs    |  74 ++++++++++++++++------
+ OpticalText.cs        | 116 +++++++++++++++++++++++++++++++++++
+ Replay.csproj         |   2 +-
+ Themes/Density.xaml   |   1 -
+ Themes/Styles.xaml    |  35 ++++++++---
+ 8 files changed, 403 insertions(+), 85 deletions(-)
+879a80a 2026-12-11 v1.2
+
+ App.xaml.cs           |  16 ++--
+ Core.cs               |   6 +-
+ Gallery.cs            |  19 +++--
+ GameCategoryLabels.cs | 232 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ MainWindow.xaml       |  23 +++--
+ MainWindow.xaml.cs    | 149 ++++++++++++++++----------------
+ Replay.csproj         |   2 +-
+ Themes/Density.xaml   |   3 +
+ WindowServices.cs     |  39 ++++++---
+ 9 files changed, 370 insertions(+), 119 deletions(-)
+79a9b53 2026-12-06 Bump Instant Replay to 1.1.14
+
+ Replay.csproj | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+b7f4487 2026-12-06 Balance viewer actions and quiet keyboard focus visuals
+
+ MainWindow.xaml     |  6 +++---
+ MainWindow.xaml.cs  |  5 +++--
+ Themes/Density.xaml |  1 +
+ Themes/Styles.xaml  | 22 ++++++++++++++++++----
+ 4 files changed, 25 insertions(+), 9 deletions(-)
+fcabda4 2026-12-06 Unify replay labels, gallery details, and player surfaces
+
+ Gallery.cs             |  16 +++-
+ MainWindow.xaml        | 205 ++++++++++++++++---------------------------------
+ MainWindow.xaml.cs     |  94 +++++++++++------------
+ Themes/Density.xaml    |   7 ++
+ Themes/Styles.xaml     | 179 ++++++++++++++++++++----------------------
+ Themes/Theme.xaml      |   2 +
+ mediaplayer/player.css | 131 ++++++++++---------------------
+ mediaplayer/player.js  |  22 +++++-
+ 8 files changed, 282 insertions(+), 374 deletions(-)
+d578665 2026-12-06 Center white crop grips and the all filter label
+
+ MainWindow.xaml.cs     |  5 +++-
+ mediaplayer/player.css | 77 ++++++++++++++++++++++++++++----------------------
+ mediaplayer/player.js  | 25 ++++++++++------
+ 3 files changed, 64 insertions(+), 43 deletions(-)
+ab6cfa9 2026-12-06 Balance replay badges and refine crop handles
+
+ MainWindow.xaml        | 87 ++++++++++++++++++++++++++++----------------------
+ Themes/Styles.xaml     |  8 +++--
+ mediaplayer/player.css | 50 ++++++++++++++++++-----------
+ 3 files changed, 86 insertions(+), 59 deletions(-)
+b78b6c9 2026-12-06 Center clip metadata and trim time labels
+
+ MainWindow.xaml    | 75 +++++++++++++++++++++++++++---------------------------
+ MainWindow.xaml.cs | 17 +++++++++++++
+ Themes/Styles.xaml |  6 +++++
+ 3 files changed, 61 insertions(+), 37 deletions(-)
+c31a96d 2026-12-06 Balance text padding and portrait playback controls
+
+ MainWindow.xaml        | 28 ++++++++++++++++------------
+ MainWindow.xaml.cs     |  2 +-
+ Themes/Styles.xaml     | 19 +++++++++++++++++++
+ mediaplayer/player.css | 21 +++++++++++++++++++++
+ 4 files changed, 57 insertions(+), 13 deletions(-)
+35c9c90 2026-12-05 Polish replay controls and crop editor layout
+
+ Core.cs                 |  53 -------------------
+ MainWindow.xaml         | 135 +++++++++++++++++------------------------------
+ MainWindow.xaml.cs      | 136 ++++++------------------------------------------
+ Replay.csproj           |   2 +-
+ Themes/Styles.xaml      |  21 ++++++--
+ mediaplayer/player.css  | 106 ++++++++++++++++++-------------------
+ mediaplayer/player.html |   1 -
+ mediaplayer/player.js   |   2 -
+ 8 files changed, 134 insertions(+), 322 deletions(-)
+6b6b53d 2026-12-05 Improve replay cadence and refine interface layout
+
+ Core.cs                         |  18 ++++-
+ MainWindow.xaml                 |  26 ++++---
+ MainWindow.xaml.cs              | 141 ++++++++++++++++++-------------------
+ Replay.csproj                   |   2 +-
+ Themes/Styles.xaml              |  48 ++++---------
+ engine/engine.dll               | Bin 689664 -> 691200 bytes
+ engine/rust/src/audio.rs        |  12 +++-
+ engine/rust/src/capture.rs      |  36 ++++++++--
+ engine/rust/src/capture_dxgi.rs | 149 ++++++++++++++++++++++++++++++++++++----
+ engine/rust/src/encoder.rs      |  58 ++++++++++++++--
+ engine/rust/src/lib.rs          |  50 ++++++++++++--
+ 11 files changed, 392 insertions(+), 148 deletions(-)
+fbd1115 2026-11-29 Release 1.1.11 with notification close and fullscreen exit fixes
+
+ MainWindow.xaml.cs | 41 ++++++++++++++++++++++++++++++++++-------
+ Replay.csproj      |  2 +-
+ 2 files changed, 35 insertions(+), 8 deletions(-)
+cb42150 2026-11-28 Reduce DXGI replay capture overhead
+
+ Replay.csproj                   |   2 +-
+ engine/engine.dll               | Bin 688640 -> 689664 bytes
+ engine/rust/src/capture.rs      | 106 ++++++++++++++-------------
+ engine/rust/src/capture_dxgi.rs | 158 ++++++++++++++++++++++------------------
+ 4 files changed, 142 insertions(+), 124 deletions(-)
+eeefdfc 2026-11-28 Release 1.1.9 with aligned scrollbars and clip durations
+
+ MainWindow.xaml    | 13 +++++++++----
+ MainWindow.xaml.cs | 16 +++++++++++++---
+ Replay.csproj      |  2 +-
+ 3 files changed, 23 insertions(+), 8 deletions(-)
+eb4ed78 2026-11-28 Release 1.1.8 with slower motion and two visible clip rows
+
+ MainWindow.xaml.cs     |  59 +++++++++++----------
+ MediaOrb.cs            |   2 +-
+ Replay.csproj          |   2 +-
+ Themes/Styles.xaml     | 138 ++++++++++++++++++++++++-------------------------
+ WindowServices.cs      |  10 ++--
+ mediaplayer/player.css |  40 ++++++++++----
+ 6 files changed, 140 insertions(+), 111 deletions(-)
+248ef36 2026-11-28 Release 1.1.7 with faster navigation and synced selected app audio
+
+ Gallery.cs               |  26 +-
+ MainWindow.xaml          | 625 +++++++++++++++++++++++------------------------
+ MainWindow.xaml.cs       | 130 +++++-----
+ Replay.csproj            |   2 +-
+ Themes/Styles.xaml       |  79 +++---
+ Themes/Theme.xaml        |   2 +
+ WindowServices.cs        |   2 +-
+ engine/engine.dll        | Bin 690688 -> 688640 bytes
+ engine/rust/src/audio.rs |  89 ++-----
+ engine/rust/src/lib.rs   |  47 +++-
+ mediaplayer/player.css   |   9 +-
+ 11 files changed, 506 insertions(+), 505 deletions(-)
+8a63330 2026-11-28 Release 1.1.6 with non-resizing notifications
+
+ MainWindow.xaml | 7 +++----
+ Replay.csproj   | 2 +-
+ 2 files changed, 4 insertions(+), 5 deletions(-)
+51a6bb9 2026-11-28 Release 1.1.5 with four quality presets and steadier capture
+
+ Core.cs                    |  12 +++++---
+ MainWindow.xaml            |   1 +
+ MainWindow.xaml.cs         |   2 ++
+ Replay.csproj              |   2 +-
+ engine/engine.dll          | Bin 689664 -> 690688 bytes
+ engine/rust/src/capture.rs |  56 ++++++++++++++++++++++++++++++++++---
+ engine/rust/src/encoder.rs |   8 ++++++
+ engine/rust/src/lib.rs     |  68 ++++++++++++++++++++++++++++++++++++++++++---
+ 8 files changed, 136 insertions(+), 13 deletions(-)
+47eea56 2026-11-28 Release 1.1.4 with responsive navigation and cleaner crop controls
+
+ MainWindow.xaml         | 148 +++-------------------------------
+ MainWindow.xaml.cs      | 206 ++++++++++++++++++++----------------------------
+ Replay.csproj           |   2 +-
+ Themes/Styles.xaml      |   2 +-
+ WindowServices.cs       |  17 +++-
+ mediaplayer/player.css  |  78 ++++++++----------
+ mediaplayer/player.html |   4 -
+ 7 files changed, 147 insertions(+), 310 deletions(-)
+e7377a4 2026-11-28 Release 1.1.3 with player, navigation and gallery polish
+
+ Gallery.cs             | 18 ++++++++++++------
+ MainWindow.xaml        | 10 ++++++----
+ MainWindow.xaml.cs     |  2 +-
+ Replay.csproj          |  2 +-
+ Themes/Styles.xaml     | 32 --------------------------------
+ mediaplayer/player.css | 35 ++++++++++++-----------------------
+ mediaplayer/player.js  |  1 -
+ 7 files changed, 32 insertions(+), 68 deletions(-)
+d9190b4 2026-11-28 Release 1.1.2 with text-only controls and balanced spacing
+
+ Gallery.cs              |   4 -
+ MainWindow.xaml         | 355 ++++++++++++------------------------------------
+ MainWindow.xaml.cs      |  71 ++--------
+ Replay.csproj           |   2 +-
+ Themes/Styles.xaml      |  13 +-
+ mediaplayer/player.css  |  46 +------
+ mediaplayer/player.html |   4 -
+ 7 files changed, 104 insertions(+), 391 deletions(-)
+12a77af 2026-11-27 Release 1.1.1 with a styled speed menu and symmetric spacing
+
+ MainWindow.xaml         |  29 +++++------
+ MainWindow.xaml.cs      |   7 +--
+ Replay.csproj           |   2 +-
+ Themes/Density.xaml     |   1 +
+ Themes/Styles.xaml      |  14 +++--
+ mediaplayer/player.css  | 135 ++++++++++++++++++++++++++++++++++++++++--------
+ mediaplayer/player.html |  27 ++++++----
+ mediaplayer/player.js   |  70 +++++++++++++++++++++++--
+ 8 files changed, 226 insertions(+), 59 deletions(-)
+d9c3790 2026-11-27 Release 1.1 with playback speed and interface alignment
+
+ MainWindow.xaml         | 73 ++++++++++++++++++++-----------------------------
+ MainWindow.xaml.cs      |  2 +-
+ Replay.csproj           |  2 +-
+ Themes/Styles.xaml      | 19 +++++++++----
+ mediaplayer/player.css  | 51 ++++++++++++++++++++++++++++++++++
+ mediaplayer/player.html | 11 ++++++++
+ mediaplayer/player.js   | 11 ++++++++
+ 7 files changed, 118 insertions(+), 51 deletions(-)
+93cfb9b 2026-11-27 Release v1.0.10 with aligned home text and clip badges
+
+ MainWindow.xaml    | 194 +++++++++++++++++++----------------------------------
+ Replay.csproj      |   2 +-
+ Themes/Styles.xaml |  35 ++++++++++
+ 3 files changed, 104 insertions(+), 127 deletions(-)
+b52f2d2 2026-11-27 Release v1.0.9 and fix selected app audio capture
+
+ Core.cs                  |  17 ++++++++++++++---
+ MainWindow.xaml          |   1 +
+ MainWindow.xaml.cs       |  16 ++++++++++++++++
+ Replay.csproj            |   2 +-
+ engine/engine.dll        | Bin 689664 -> 689664 bytes
+ engine/rust/src/audio.rs |  18 ++++++++++++------
+ 6 files changed, 44 insertions(+), 10 deletions(-)
+a0e299f 2026-11-26 Release v1.0.8 with the refined media orb and motion
+
+ Guilloche.cs           | 103 --------------------
+ MainWindow.xaml        |   2 +-
+ MainWindow.xaml.cs     | 100 +++++++++++--------
+ MediaOrb.cs            | 257 +++++++++++++++++++++++++++++++++++++++++++++++++
+ Replay.csproj          |   2 +-
+ Themes/Styles.xaml     |  84 ++++++++--------
+ WindowServices.cs      |  15 ++-
+ mediaplayer/player.css |   6 +-
+ mediaplayer/player.js  |   5 +-
+ 9 files changed, 377 insertions(+), 197 deletions(-)
+d2bb0f3 2026-11-26 Release v1.0.7 with restored styling and smoother motion
+
+ App.xaml               |   2 +
+ AppUpdater.cs          |   2 +-
+ Core.cs                |  14 +-
+ Gallery.cs             |  15 +-
+ GameDetector.cs        |   1 -
+ Guilloche.cs           | 103 +++++++
+ MainWindow.xaml        | 576 +++++++++++++++++++-------------------
+ MainWindow.xaml.cs     | 733 +++++++++++++++++++++----------------------------
+ Replay.csproj          |   2 +-
+ Themes/Styles.xaml     |  39 +--
+ Themes/Theme.xaml      | 121 ++++----
+ VideoEditor.cs         |  10 +-
+ WindowServices.cs      | 115 ++++----
+ mediaplayer/player.css |  60 ++--
+ 14 files changed, 897 insertions(+), 896 deletions(-)
+6aff250 2026-11-26 Release v1.0.6 with Fluent UI and replay fixes
+
+ AppUpdater.cs               |  75 ++++----
+ Core.cs                     | 192 ++++++++++++--------
+ MainWindow.xaml             | 420 +++++++++++++++++---------------------------
+ MainWindow.xaml.cs          | 345 +++++++++---------------------------
+ Replay.csproj               |   2 +-
+ Themes/Styles.xaml          |  44 +++--
+ Themes/Theme.xaml           | 131 ++++++--------
+ VideoEditor.cs              |   5 +-
+ WindowServices.cs           |   1 -
+ build.ps1                   |  31 ++--
+ installer/InstantReplay.iss |  17 +-
+ mediaplayer/player.css      |   6 +-
+ 12 files changed, 520 insertions(+), 749 deletions(-)
+2df3059 2026-11-26 v1.0.5: order bottom popups in stack, auto-select borderless DXGI on Windows 10
+
+ Core.cs                     |  28 ++++++++-
+ MainWindow.xaml             | 147 ++++++++++++++++++++++----------------------
+ MainWindow.xaml.cs          |  29 ++++++++-
+ Replay.csproj               |   2 +-
+ engine/engine.dll           | Bin 685568 -> 689664 bytes
+ engine/rust/Cargo.toml      |   2 +
+ engine/rust/src/capture.rs  |  15 ++++-
+ engine/rust/src/lib.rs      |   5 ++
+ installer/InstantReplay.iss |   2 +-
+ 9 files changed, 149 insertions(+), 81 deletions(-)
+fed0dac 2026-11-26 v1.0.4: align ToggleSwitch right edges, center DurationCustomBox text, normalize settings card padding
+
+ MainWindow.xaml             |  40 ++---
+ Replay.csproj               |   2 +-
+ Themes/Styles.xaml          | 394 ++++++++++++++++++++++++++++++++++++++++++++
+ installer/InstantReplay.iss |   2 +-
+ 4 files changed, 414 insertions(+), 24 deletions(-)
+ffa45f2 2026-11-26 v1.0.3: custom duration input, per-app audio, 3-key hotkey capture, game capture alt-tab fix
+
+ Core.cs                     |  85 +++++++++-
+ GameDetector.cs             | 163 ++++++++++++++++++
+ MainWindow.xaml             | 118 +++++++++++--
+ MainWindow.xaml.cs          | 402 ++++++++++++++++++++++++++++++++++++++++----
+ Replay.csproj               |   2 +-
+ engine/engine.dll           | Bin 637440 -> 685568 bytes
+ engine/rust/Cargo.toml      |   1 +
+ engine/rust/src/audio.rs    | 240 ++++++++++++++++++++++++--
+ engine/rust/src/lib.rs      |  26 +++
+ installer/InstantReplay.iss |   2 +-
+ 10 files changed, 970 insertions(+), 69 deletions(-)
+ec74844 2026-11-26 v1.0.2
+
+ Core.cs                     |   2 +-
+ MainWindow.xaml             |   2 +-
+ Replay.csproj               |   2 +-
+ engine/engine.dll           | Bin 638464 -> 637440 bytes
+ engine/rust/src/encoder.rs  |  51 +++++++++++++++++++++++---------------------
+ engine/rust/src/lib.rs      |  34 +++++++++++++++++++++--------
+ installer/InstantReplay.iss |   2 +-
+ 7 files changed, 56 insertions(+), 37 deletions(-)
+58d437a 2026-11-25 v1.0.1
+
+ Gallery.cs                      |  20 +++-
+ MainWindow.xaml                 |   4 +-
+ MainWindow.xaml.cs              |  46 ++++----
+ Replay.csproj                   |   2 +-
+ Themes/Styles.xaml              |   6 +-
+ VideoEditor.cs                  | 232 +++++++++++++++++++++++++---------------
+ engine/engine.dll               | Bin 637952 -> 638464 bytes
+ engine/rust/src/capture.rs      |   9 +-
+ engine/rust/src/capture_dxgi.rs |   4 +
+ engine/rust/src/lib.rs          |  33 ++++--
+ installer/InstantReplay.iss     |   2 +-
+ 11 files changed, 238 insertions(+), 120 deletions(-)
+490ec12 2026-11-25 fix taskbar icon, gallery animation, crop handles, updates layout, and standard installer
+
+ .gitignore                  |    2 -
+ AppUpdater.cs               |    2 +-
+ MainWindow.xaml             |    7 +-
+ MainWindow.xaml.cs          |  137 +++++-
+ WindowServices.cs           |    2 +-
+ build.ps1                   |   39 +-
+ installer/InstantReplay.iss |  360 ++++++++++++++
+ installer/setup/Cargo.lock  |  309 ------------
+ installer/setup/Cargo.toml  |   31 --
+ installer/setup/build.rs    |   87 ----
+ installer/setup/src/main.rs | 1112 -------------------------------------------
+ mediaplayer/player.css      |  106 ++++-
+ 12 files changed, 583 insertions(+), 1611 deletions(-)
+ab92669 2026-11-25 v1.0.0
+
+ .gitignore                                |    11 +
+ App.xaml                                  |    15 +
+ App.xaml.cs                               |    87 +
+ AppUpdater.cs                             |   176 +
+ Core.cs                                   |  1195 +
+ Gallery.cs                                |   578 +
+ GameDetector.cs                           |   220 +
+ LICENSE                                   |    21 +
+ MainWindow.xaml                           |  1842 ++
+ MainWindow.xaml.cs                        |  3418 +++
+ Properties/PublishProfiles/win-x64.pubxml |     9 +
+ Replay.csproj                             |    59 +
+ Themes/Density.xaml                       |    30 +
+ Themes/Styles.xaml                        |   639 +
+ Themes/Theme.xaml                         |   327 +
+ VideoEditor.cs                            |   637 +
+ WindowServices.cs                         |  1208 +
+ app.manifest                              |    22 +
+ assets/games-source.json                  |    13 +
+ assets/games.json                         | 44837 ++++++++++++++++++++++++++++
+ assets/icons/icon.ico                     |   Bin 0 -> 12690 bytes
+ build.ps1                                 |    69 +
+ engine/engine.dll                         |   Bin 0 -> 637952 bytes
+ engine/rust/Cargo.lock                    |   157 +
+ engine/rust/Cargo.toml                    |    69 +
+ engine/rust/src/aac.rs                    |   332 +
+ engine/rust/src/audio.rs                  |  1355 +
+ engine/rust/src/capture.rs                |   954 +
+ engine/rust/src/capture_dxgi.rs           |   833 +
+ engine/rust/src/encoder.rs                |  2469 ++
+ engine/rust/src/lib.rs                    |  2046 ++
+ engine/rust/src/muxer.rs                  |  1287 +
+ installer/setup/Cargo.lock                |   309 +
+ installer/setup/Cargo.toml                |    31 +
+ installer/setup/build.rs                  |    87 +
+ installer/setup/src/main.rs               |  1112 +
+ mediaplayer/player.css                    |   510 +
+ mediaplayer/player.html                   |    95 +
+ mediaplayer/player.js                     |   911 +
+ 39 files changed, 67970 insertions(+)

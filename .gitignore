@@ -1,9 +1,10 @@
-bin/
-obj/
 build/
 dist/
-*.tmp
+src/bin/
+src/obj/
+engine/target/
 *.user
-*.suo
 .vs/
-engine/rust/target/
+*.mp4
+*.pdb
+
