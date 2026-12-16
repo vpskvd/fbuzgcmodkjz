@@ -7,7 +7,6 @@ internal sealed partial class Shell
     async Task Apply(Settings next,bool startup,bool silent=false,bool reset=false){
         if(busy||(recorder!=null&&!reset)||export!=null)throw new IOException("Wait for the current operation to finish.");
         var previous=recorder;
-        if((next.HotkeyModifiers&1)!=0)throw new IOException("Alt shortcuts are disabled. Pick a new shortcut in Application.");
         next.Validate();
         bool old=StartupManager.IsEnabled();
         bool swap=!registered||next.HotkeyVk!=config.HotkeyVk||next.HotkeyModifiers!=config.HotkeyModifiers;
@@ -128,7 +127,11 @@ internal sealed partial class Shell
         if(r==null){Notice("Enable capture before saving.",true);return;}
         savedAt=Environment.TickCount64;
         Busy("Saving replay");
-        try{
+        try{await SaveBuffer();Notice("Replay saved.",false,true);}
+        finally{Busy();}
+    }
+    async Task SaveBuffer(){
+            var r=recorder??throw new IOException("Capture has stopped.");
             var result=await Task.Run(()=>{
                 Library.Space(config,r.ReadStats().Bytes+4*1024*1024);
                 return r.SaveReplay("",config.SaveDestination);
@@ -143,8 +146,6 @@ internal sealed partial class Shell
             lastFile=result.Path;
             if(watch==null)Map();
             await Scan();
-            Notice("Replay saved.",false,true);
-        }finally{Busy();}
     }
     async Task ExportClip(Clip c,JsonElement m){
         if(export!=null||busy)throw new IOException("Wait for the current operation to finish.");

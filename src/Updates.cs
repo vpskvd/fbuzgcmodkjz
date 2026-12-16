@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -29,12 +30,14 @@ internal sealed record ReleasePackage(Version Version, Uri Url, long Size, strin
         }
         throw new InvalidDataException("Setup file missing.");
     }
-    internal async Task VerifyAndSave(Stream input,Stream output,CancellationToken cancel){
+    internal async Task VerifyAndSave(Stream input,Stream output,CancellationToken cancel,Action<int>? report=null){
         using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer=new byte[81920];long count=0;int n;
+        var buffer=new byte[81920];long count=0;int n,last=-1;
         while((n=await input.ReadAsync(buffer,cancel))!=0){
             count+=n;if(count>Size)throw new InvalidDataException("Download too large.");
             sha.AppendData(buffer,0,n);await output.WriteAsync(buffer.AsMemory(0,n),cancel);
+            int percent=(int)(count*100/Size);
+            if(last!=percent){last=percent;report?.Invoke(percent);}
         }
         if(count!=Size||!Convert.ToHexString(sha.GetHashAndReset()).Equals(Digest,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Setup integrity check failed.");
@@ -47,6 +50,7 @@ internal sealed partial class Shell
         Timeout=TimeSpan.FromMinutes(3),MaxResponseContentBufferSize=2_000_000,
         DefaultRequestHeaders={{"User-Agent","Retracement-Updater/1.3"},{"Accept","application/vnd.github+json"}}
     };
+    CancellationTokenSource? download;
     ReleasePackage? package;
     bool checking;
     readonly CancellationTokenSource updateLifetime=new();
@@ -69,39 +73,87 @@ internal sealed partial class Shell
             if(!quitting)Notice(e is InvalidDataException?e.Message:"Could not check GitHub Releases. Try again later.",true);
         }finally{checking=false;}
     }
-    async Task DownloadUpdate(){
-        if(checking||package==null||!Visible||quitting)return;
-        if(recorder!=null||busy||export!=null)throw new IOException("Stop capture and finish exporting before updating.");
+    internal static bool UpdateAllowed(bool active,string capture)=>
+        active?capture is "save" or "discard":capture=="off";
+
+    internal static ProcessStartInfo SetupCommand(string path)=>new(path){
+        UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)!,
+        Arguments="/NORESTART /NOCLOSEAPPLICATIONS --update"
+    };
+    void UpdateStep(string label,int percent=-1,bool cancelable=true)=>
+        Send("updateProgress",new{label,percent,cancelable});
+    async Task DownloadUpdate(string version,string capture){
+        if(checking||!Visible||quitting)return;
+        if(package==null||version!=package.Version.ToString())throw new IOException("Check for updates again.");
+        if(busy||export!=null||!UpdateAllowed(recorder!=null,capture))
+            throw new IOException("Capture or export state changed. Please try again.");
         checking=true;Busy("Downloading update");ReleaseState("Downloading…",true);
         var dir=Path.Combine(Store.Home,"Updates",Guid.NewGuid().ToString("N"));
         var file=Path.Combine(dir,ReleasePackage.FileName);
         var part=file+".part";
-        bool revealed=false;
+        bool launched=false;
+        using var cancel=download=CancellationTokenSource.CreateLinkedTokenSource(updateLifetime.Token);
+        cancel.CancelAfter(TimeSpan.FromMinutes(3));
+        UpdateStep("Downloading",0);
         try{
-            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(updateLifetime.Token);
-            timeout.CancelAfter(TimeSpan.FromMinutes(3));
-            using var response=await client.GetAsync(package.Url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+            using var response=await client.GetAsync(package.Url,HttpCompletionOption.ResponseHeadersRead,cancel.Token);
             response.EnsureSuccessStatusCode();
             var u=response.RequestMessage!.RequestUri!;
             if(u.Scheme!=Uri.UriSchemeHttps||!(u.Host=="github.com"||u.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("Unexpected release host.");
             Directory.CreateDirectory(dir);
             await using(var target=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None,81920,true))
-            await using(var stream=await response.Content.ReadAsStreamAsync(timeout.Token))
-                await package.VerifyAndSave(stream,target,timeout.Token);
-            if(quitting||recorder!=null||export!=null||!Visible)throw new OperationCanceledException();
+            await using(var stream=await response.Content.ReadAsStreamAsync(cancel.Token))
+                await package.VerifyAndSave(stream,target,cancel.Token,n=>UpdateStep("Downloading",n));
+            cancel.Token.ThrowIfCancellationRequested();
             File.Move(part,file);
-            Reveal(file);
-            revealed=true;
-            ReleaseState("Download Verified");
-            Notice("Setup verified. Exit Retracement from the tray, then run the selected installer.");
+            UpdateStep("Verifying");
+            // Hold a read-only share across the final hash and setup launch.
+            using var guard=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read);
+            var digest=await SHA256.HashDataAsync(guard,cancel.Token);
+            if(!CryptographicOperations.FixedTimeEquals(digest,Convert.FromHexString(package.Digest)))
+                throw new InvalidDataException("Setup integrity check failed.");
+            if(!Visible||WindowState==FormWindowState.Minimized||!ready||quitting)throw new OperationCanceledException();
+            cancel.Token.ThrowIfCancellationRequested();
+            cancel.CancelAfter(System.Threading.Timeout.InfiniteTimeSpan);
+            if(capture=="save"){
+                UpdateStep("Saving Replay",-1,false);
+                await SaveBuffer();
+            }
+            if(!Visible||WindowState==FormWindowState.Minimized||!ready||quitting)throw new OperationCanceledException();
+            cancel.Token.ThrowIfCancellationRequested();
+            UpdateStep("Starting Installer",-1,false);
+#if QA
+            throw new IOException("Setup launch disabled in QA.");
+#else
+            using var setup=Process.Start(SetupCommand(file))??throw new IOException("Could not start the installer.");
+            launched=true;
+            requestedExit=true;pulse.Stop();updates.Stop();
+            var old=recorder;recorder=null;
+            try{if(old!=null)await Task.Run(old.Dispose);}
+            catch(Exception e){Logger.Error("capture shutdown",e);}
+            quitting=true;Close();
+#endif
         }catch(Exception e){
-            Logger.Error("installer",e);ReleaseState("Update Failed");
-            Notice("Could not download, verify or locate the installer. Your current version is unchanged.",true);
+            Logger.Error("installer",e);
+            string message=e switch{
+                OperationCanceledException when cancel.IsCancellationRequested&&!cancelByUser=>"Download timed out. Try again.",
+                OperationCanceledException=>"Update canceled.",
+                InvalidDataException=>"The installer failed verification. Nothing was installed.",
+                HttpRequestException=>"Could not download the update. Check your connection.",
+                _=>e.Message
+            };
+            ReleaseState(cancelByUser?"v"+package.Version:"Update Failed");
+            Send("updateProgress");
+            Notice(message,!cancelByUser);
         }finally{
-            checking=false;Busy();
-            if(!revealed)try{File.Delete(part);}catch(IOException){}catch(UnauthorizedAccessException){}
+            checking=false;download=null;cancelByUser=false;
+            if(!launched){
+                Busy();
+                try{File.Delete(part);File.Delete(file);Directory.Delete(dir,false);}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException){Logger.Warn("Update cache cleanup deferred");}
+            }
         }
-
     }
+    bool cancelByUser;
 }

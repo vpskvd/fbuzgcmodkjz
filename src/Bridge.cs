@@ -120,10 +120,13 @@ internal sealed partial class Shell
         switch(op){
             case "ready":
                 ready=true;MemoryTarget();Snapshot();Map();
-                if(!registered)Notice((config.HotkeyModifiers&1)!=0?"Alt shortcuts are disabled. Pick a shortcut in Application.":"Shortcut in use. Choose another in Application.",true);
+                if(!registered)Notice("Shortcut in use. Choose another in Application.",true);
                 if(Store.Warning!=null)Notice(Store.Warning,true);
                 _=Safe(Hardware);await Scan();await Poll();break;
-            case "theme":int n=m.GetProperty("dark").GetBoolean()?1:0;DwmSetWindowAttribute(Handle,20,ref n,4);SetWindowChrome();
+            case "theme":int n=m.GetProperty("dark").GetBoolean()?1:0;DwmSetWindowAttribute(Handle,20,ref n,4);
+                var frame=m.GetProperty("frame").Deserialize<string[]>()!;
+                frameLeft=ColorTranslator.FromHtml(frame[0]);frameRight=ColorTranslator.FromHtml(frame[1]);
+                SetWindowChrome();
                 if(menu.Renderer is TrayRenderer renderer)renderer.Colors(m.GetProperty("colors").Deserialize<string[]>()!);
                 RequestTrayType();
                 break;
@@ -146,7 +149,8 @@ internal sealed partial class Shell
                 break;
             case "hideHint":hint?.Dismiss();break;
             case "checkUpdate":await CheckUpdate();break;
-            case "update":await DownloadUpdate();break;
+            case "update":await DownloadUpdate(Str("version"),Str("capture"));break;
+            case "cancelUpdate":if(download!=null){cancelByUser=true;download.Cancel();}break;
             case "hardware":await Hardware();break;
             case "apps":Send("apps",await Task.Run(GameDetector.EnumerateAudioApps));break;
             case "browse":

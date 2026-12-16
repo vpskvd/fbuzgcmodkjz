@@ -105,10 +105,10 @@ internal sealed partial class Shell:Form
                 await Quit();
             }
         };
-        Resize+=(_,_)=>{if(WindowState==FormWindowState.Minimized)Send("suspend");MemoryTarget();};
-        VisibleChanged+=(_,_)=>{if(!Visible)hint?.Dismiss(true);MemoryTarget();};
+        Resize+=(_,_)=>{RefreshEdge();if(WindowState==FormWindowState.Minimized)Send("suspend");MemoryTarget();};
+        VisibleChanged+=(_,_)=>{if(!Visible)hint?.Dismiss(true);RefreshEdge();MemoryTarget();};
         Deactivate+=(_,_)=>hint?.Dismiss(true);
-        LocationChanged+=(_,_)=>hint?.Dismiss(true);
+        LocationChanged+=(_,_)=>{hint?.Dismiss(true);if(edge?.Visible==true)edge.MoveWith(this);};
         SizeChanged+=(_,_)=>hint?.Dismiss(true);
         FormClosing+=(_,e)=>{
             if(quitting)return;
@@ -117,6 +117,7 @@ internal sealed partial class Shell:Form
             else Dispatch(()=>_=Quit());
         };
         FormClosed+=(_,_)=>{
+            edge?.Dispose();edge=null;
             updateLifetime.Cancel();updateLifetime.Dispose();
             hint?.Dispose();hint=null;desktopCard?.Dispose();desktopCard=null;
             pulse.Dispose();updates.Dispose();watch?.Dispose();devices.Dispose();
@@ -128,7 +129,22 @@ internal sealed partial class Shell:Form
     // DWMWA_WINDOW_CORNER_PREFERENCE and DWMWA_BORDER_COLOR, Windows SDK 26100.
     // DWMWA_COLOR_NONE suppresses only this window's system border.
     int borderResult;
-    void SetWindowChrome()=>borderResult=ApplyChrome(Handle,expanded);
+    WindowEdge? edge;
+    Color frameLeft=Color.FromArgb(13,12,20),frameRight=Color.FromArgb(5,4,20);
+    void SetWindowChrome(){
+        borderResult=ApplyChrome(Handle,true);
+        RefreshEdge();
+    }
+    void RefreshEdge(){
+        if(quitting||!IsHandleCreated||DesignMode)return;
+        if(expanded){Region=null;edge?.ResetEdge();return;}
+        if(!Visible||WindowState==FormWindowState.Minimized||Width<100||Height<100){edge?.Hide();return;}
+        int radius=Math.Clamp((int)Math.Round(16d*Width/MenuWidth),4,Math.Min(Width,Height)/3);
+        edge??=new WindowEdge();
+        if(!edge.Fit(this,radius,frameLeft,frameRight)){
+            edge.ResetEdge();Region=null;ApplyChrome(Handle,false);
+        }
+    }
     static int ApplyChrome(IntPtr hwnd,bool expanded){
         if(!OperatingSystem.IsWindowsVersionAtLeast(10,0,22000))return 0;
         int radius=expanded?1:2,none=unchecked((int)0xfffffffe);
@@ -223,5 +239,5 @@ internal sealed partial class Shell:Form
         if(m.Msg==0x312 && m.WParam==71){if(ready&&!requestedExit)Dispatch(()=>_=Safe(Save));return;}
         base.WndProc(ref m);
     }
-    bool Bind(Settings s)=> (s.HotkeyModifiers&1)==0 && RegisterHotKey(Handle,71,s.HotkeyModifiers|0x4000,s.HotkeyVk);
+    bool Bind(Settings s)=> RegisterHotKey(Handle,71,s.HotkeyModifiers|0x4000,s.HotkeyVk);
 }

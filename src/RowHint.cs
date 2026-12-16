@@ -4,9 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Retracement;
 
-// The right-hand column ends at the WebView boundary. An owned, non-activating
-// tool window can cross that boundary without enlarging the capture controls.
-internal sealed class RowHint : Form
+internal abstract class AlphaWindow : Form
 {
     // WinUser.h and wingdi.h, Windows SDK 10.0.26100.0
     const int Layered=0x80000, NoActivate=0x08000000, Transparent=0x20, ToolWindow=0x80;
@@ -21,6 +19,46 @@ internal sealed class RowHint : Form
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr bitmap);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
 
+    IntPtr memory, bitmap, original;
+    protected override bool ShowWithoutActivation=>true;
+    protected override CreateParams CreateParams{
+        get{var p=base.CreateParams;p.ExStyle|=NoActivate|ToolWindow|Layered|Transparent;return p;}
+    }
+    protected AlphaWindow(){
+        AutoScaleMode=AutoScaleMode.None;
+        FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
+        StartPosition=FormStartPosition.Manual;
+    }
+    protected bool Upload(Bitmap art){
+        ReleaseImage();
+        memory=CreateCompatibleDC(IntPtr.Zero);
+        if(memory==IntPtr.Zero){ReleaseImage();return false;}
+        bitmap=art.GetHbitmap(Color.FromArgb(0));
+        original=SelectObject(memory,bitmap);
+        if(original==IntPtr.Zero||original==new IntPtr(-1)){ReleaseImage();return false;}
+        return true;
+    }
+    protected bool DrawAt(Point p,Size size,byte opacity){
+        var blend=new Blend{Opacity=opacity,SourceAlpha=1};
+        var zero=Point.Empty;
+        return UpdateLayeredWindow(Handle,IntPtr.Zero,ref p,ref size,memory,ref zero,0,ref blend,Alpha);
+    }
+    protected void ReleaseImage(){
+        if(memory!=IntPtr.Zero&&original!=IntPtr.Zero&&original!=new IntPtr(-1))SelectObject(memory,original);
+        if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);
+        if(memory!=IntPtr.Zero)DeleteDC(memory);
+        memory=original=bitmap=IntPtr.Zero;
+    }
+    protected override void Dispose(bool disposing){
+        if(disposing)ReleaseImage();
+        base.Dispose(disposing);
+    }
+}
+
+// The right-hand column ends at the WebView boundary. An owned, non-activating
+// tool window can cross that boundary without enlarging the capture controls.
+internal sealed class RowHint : AlphaWindow
+{
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
     int generation;
 #if QA
@@ -31,18 +69,10 @@ internal sealed class RowHint : Form
     bool desktop;
     Point target;
     Size imageSize;
-    IntPtr memory, bitmap, original;
     double level,from,to;
     bool still;
     int distance;
-    protected override bool ShowWithoutActivation=>true;
-    protected override CreateParams CreateParams{
-        get{var p=base.CreateParams;p.ExStyle|=NoActivate|ToolWindow|Layered|Transparent;return p;}
-    }
     public RowHint(){
-        AutoScaleMode=AutoScaleMode.None;
-        FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
-        StartPosition=FormStartPosition.Manual;
         timeout.Tick+=(_,_)=>{timeout.Stop();Dismiss();};
 
     }
@@ -89,12 +119,7 @@ internal sealed class RowHint : Form
 #else
         if(!desktop&&!work.IntersectsWith(owner.Bounds))return;
 #endif
-        ReleaseImage();
-        memory=CreateCompatibleDC(IntPtr.Zero);
-        if(memory==IntPtr.Zero){Finish();return;}
-        bitmap=art.GetHbitmap(Color.FromArgb(0));
-        original=SelectObject(memory,bitmap);
-        if(original==IntPtr.Zero||original==new IntPtr(-1)){Finish();return;}
+        if(!Upload(art)){Finish();return;}
         target=next;imageSize=art.Size;still=noMotion;distance=desktop?Px(16):0;
         if(!Visible){
             Bounds=new Rectangle(target,imageSize);
@@ -132,10 +157,8 @@ internal sealed class RowHint : Form
         if(t>=1&&Checks.Root.Length>0)Checks.Log($"Overlay {(desktop?"desktop":"hint")} to {to} · {frames} submissions before final · {age.ElapsedMilliseconds} ms");
 #endif
         if(t>=1 && to==0){Finish();return true;}
-        var blend=new Blend{Opacity=(byte)Math.Round(255*level),SourceAlpha=1};
         var p=new Point(target.X+(int)Math.Round((1-level)*distance),target.Y);
-        var zero=Point.Empty;
-        if(!UpdateLayeredWindow(Handle,IntPtr.Zero,ref p,ref imageSize,memory,ref zero,0,ref blend,Alpha)){
+        if(!DrawAt(p,imageSize,(byte)Math.Round(255*level))){
             Logger.Warn("Hint surface unavailable ("+Marshal.GetLastWin32Error()+")");
             Finish();return true;
         }
@@ -145,12 +168,6 @@ internal sealed class RowHint : Form
         return t>=1;
     }
     void Finish(){generation++;timeout.Stop();level=to=0;Hide();ReleaseImage();}
-    void ReleaseImage(){
-        if(memory!=IntPtr.Zero&&original!=IntPtr.Zero&&original!=new IntPtr(-1))SelectObject(memory,original);
-        if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);
-        if(memory!=IntPtr.Zero)DeleteDC(memory);
-        memory=original=bitmap=IntPtr.Zero;
-    }
     protected override void Dispose(bool disposing){
         if(disposing&&!IsDisposed){generation++;timeout.Dispose();ReleaseImage();}
         base.Dispose(disposing);

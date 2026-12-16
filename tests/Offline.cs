@@ -33,6 +33,17 @@ internal static class Offline
         var package=ReleasePackage.Parse(json,current)!;
         using var output=new MemoryStream();
         await package.VerifyAndSave(new MemoryStream(fixture),output,default);
+        Check(Shell.UpdateAllowed(true,"save")&&Shell.UpdateAllowed(true,"discard")&&!Shell.UpdateAllowed(true,"off")
+            &&!Shell.UpdateAllowed(false,"discard")&&Shell.UpdateAllowed(false,"off"),"update requires matching capture consent");
+        var cmd=Shell.SetupCommand(Path.Combine(Checks.Root,"folder with spaces",ReleasePackage.FileName));
+        Check(cmd.UseShellExecute&&cmd.Arguments.Contains("--update")&&cmd.Arguments.Contains("/NORESTART")&&cmd.Arguments.Contains("/NOCLOSEAPPLICATIONS"),"direct setup command with restart and no forced closing");
+        using var cts=new CancellationTokenSource();
+        cts.Cancel();
+        try{await package.VerifyAndSave(new MemoryStream(fixture),Stream.Null,cts.Token);throw new Exception("cancel ignored");}
+        catch(OperationCanceledException){Check(true,"download cancellation");}
+        var progress=new List<int>();
+        await package.VerifyAndSave(new MemoryStream(fixture),Stream.Null,default,progress.Add);
+        Check(progress.Last()==100,"download progress reaches 100");
         Check(fixture.SequenceEqual(output.ToArray()),"newer package verifies and writes exact bytes");
         foreach(var bytes in new[]{fixture[..^1],new byte[fixture.Length],new byte[fixture.Length+1]}){
             Invalid(()=>package.VerifyAndSave(new MemoryStream(bytes),Stream.Null,default).GetAwaiter().GetResult(),"reject invalid download, length "+bytes.Length);

@@ -1,7 +1,7 @@
 let draft,autoStart,tab='video',picking=false,apps=null,dirty=false;
 function keyNames(c){
- if(c.hotkeyModifiers&1)return ['Set Shortcut'];const v=c.hotkeyVk;
- return [c.hotkeyModifiers&2?'Ctrl':'',c.hotkeyModifiers&4?'Shift':'',c.hotkeyModifiers&8?'Win':'',v>=112?'F'+(v-111):String.fromCharCode(v)].filter(Boolean);
+ const v=c.hotkeyVk;
+ return [c.hotkeyModifiers&2?'Ctrl':'',c.hotkeyModifiers&1?'Alt':'',c.hotkeyModifiers&4?'Shift':'',c.hotkeyModifiers&8?'Win':'',v>=112?'F'+(v-111):String.fromCharCode(v)].filter(Boolean);
 }
 const monitorName=i=>hw.monitors[i]?.replace('primary - ','Primary · ').replace(/(\d)x(\d)/,'$1×$2')||'Display '+(i+1);
 const soundName=s=>!s.recordSystemAudio?'Off':s.systemAudioMode==='SelectedApps'?'Apps':s.captureTarget==='Display'?'System':'Game';
@@ -58,15 +58,46 @@ function enableApply(){
  const tip=running?'Save settings and restart the replay buffer · Ctrl+S':'Save settings · Ctrl+S';
  key.dataset.tip=tip;key.setAttribute('aria-label',tip);
  const undo=$('.toolbar [data-do=revert]');undo.hidden=!dirty||(!saveError&&!invalidDraft()&&!Object.keys(draft).some(k=>!liveKeys.includes(k)&&JSON.stringify(draft[k])!==JSON.stringify(cfg[k]))&&startup===autoStart);
- const install=$('[data-do=update]');if(install)install.disabled=running||!!busy||dirty||applying||!release.available||release.pending
+ const install=$('[data-do=update]');if(install)install.disabled=!!busy||applying||!release.available||release.pending
 }
 function updateButtons(){
  return '<span class="trim" role="status">'+esc(release.message||'')+'</span>'+btn('checkUpdate',release.pending?'Please Wait…':'Check Update','','', 'Check GitHub Releases',release.pending?'disabled':'')+
- (release.available?btn('update','Update','','main','Install version '+release.version,dirty||running||busy||release.pending?'disabled':''):'')
+ (release.available?btn('update','Update','','main','Install version '+release.version,applying||busy||release.pending?'disabled':''):'')
 }
 function paintUpdate(){const el=$('#updates');if(el)el.innerHTML=updateButtons()}
+function confirmUpdate(){
+ if(!release.available||release.pending||busy||applying)return;
+ if(dirty)return toast('Save your settings with Ctrl+S or discard the changes first.',true);
+ const active=running,version=release.version;
+ const body='Retracement will verify the download, open setup and restart after installation.'+
+  (active?'<p>Capture will stop. Any unsaved replay will be lost.</p>'+
+    '<label class="bar"><input id="keepBuffer" type="checkbox" '+(stats.ms>200?'checked':'')+'>Save Replay Before Updating</label>':'');
+ confirmBox('Update To '+version+'?',body,'Update',()=>{
+  if(running!==active||dirty||busy||applying)return toast('The session changed. Try again.',true);
+  send('update',{version,capture:active?($('#keepBuffer').checked?'save':'discard'):'off'})
+ })
+}
+function showUpdateProgress(step){
+ const dialog=$('dialog');
+ if(!step){
+  if(dialog.hasAttribute('data-update')){dialog.close();dialog.removeAttribute('data-update');dialog.oncancel=null;dialog.replaceChildren()}
+  return
+ }
+ if(!dialog.hasAttribute('data-update')){
+  if(dialog.open)dialog.close();
+  dialog.dataset.update='';
+  dialog.innerHTML='<h2 id="modalTitle">Updating Retracement</h2><div class="update-meter"><span role="status"></span><progress max="100" aria-label="Download progress"></progress></div><footer>'+btn('cancelUpdate','Cancel')+'</footer>';
+  dialog.oncancel=e=>{e.preventDefault();dialog.querySelector('button').click()};
+  dialog.showModal()
+ }
+ const bar=dialog.querySelector('progress');
+ bar.hidden=step.percent<0;
+ if(!bar.hidden)bar.value=step.percent;
+ dialog.querySelector('[role=status]').textContent=step.label+(bar.hidden?'…':' · '+step.percent+'%');
+ dialog.querySelector('button').disabled=!step.cancelable
+}
 function shortcutNote(){
- return picking?'Press a shortcut. Esc to cancel.':registered?'Works in games while capture is on.':cfg.hotkeyModifiers&1?'Choose a new shortcut without Alt.':'Shortcut in use. Choose another.'
+ return picking?'Press a shortcut. Esc to cancel.':registered?'Works in games while capture is on.':'Shortcut in use. Choose another.'
 }
 function paintPrefs(){
  if(page==='home'){sources();return}if(page!=='settings')return;
@@ -105,7 +136,7 @@ function preferences(){
   html=group('Controls',setting('Save Replay',shortcutNote(),btn('pick',picking?'Press Keys…':keyNames(s).join(' + '),'',picking?'main':''))+
    setting('Start With Windows','Open in the system tray with capture off.',toggle('startup',autoStart,'Launch at sign-in'))+sw('Close To Tray','Keep Retracement running when you close the window.','closeToTray')+sw('Desktop Notifications','Show a notification in the top-right corner when Retracement is in the background.','notify'));
   html+=group('Interface',setting('Theme','Follow Windows or choose an appearance.',seg('theme',s.theme,[['dark','Dark'],['light','Light'],['system','System']]))+sw('Diagnostic Log','Local log in the Retracement folder under %LOCALAPPDATA%.','debugLogging'));
-  html+=group('Updates',setting('Retracement '+version,'Manually check GitHub for a newer stable release. Stop capture before installing.','<div class="bar" id="updates">'+updateButtons()+'</div>'));
+  html+=group('Updates',setting('Retracement '+version,'Check GitHub for a stable release. You can save the replay before restarting.','<div class="bar" id="updates">'+updateButtons()+'</div>'));
  }
  return '<div class="prefs">'+html+'</div>';
 }
@@ -130,7 +161,7 @@ function addApp(){
 }
 function showModifiers(e){
  if(!picking)return;
- const down=[e.ctrlKey?'Ctrl':'',e.shiftKey?'Shift':'',e.metaKey?'Win':''].filter(Boolean);
+ const down=[e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.metaKey?'Win':''].filter(Boolean);
  const pick=$('[data-do=pick]');if(pick)pick.textContent=down.length?down.join(' + ')+' +':'Press Keys…'
 }
 document.addEventListener('keyup',showModifiers);
@@ -139,7 +170,7 @@ function pickKey(e){
  e.preventDefault();
  if(e.key==='Escape'){picking=false;paintPrefs();return}
  if(['Control','Shift','Alt','Meta'].includes(e.key)){showModifiers(e);return}
- let k=e.keyCode,m=e.ctrlKey*2+e.shiftKey*4+e.metaKey*8;
+ let k=e.keyCode,m=Number(e.altKey)+e.ctrlKey*2+e.shiftKey*4+e.metaKey*8;
  if(!(k>=112&&k<=135||m&&(k>=65&&k<=90||k>=48&&k<=57)))return toast('Use a letter or digit with a modifier, or an F-key.',true);
  picking=false;draft.hotkeyModifiers=m;change('hotkeyVk',k)
 }
@@ -203,15 +234,45 @@ document.addEventListener('change',e=>{
   }
  }
 });
+// Keep uncommitted keystrokes outside the draft. The last committed value
+// may itself be an unsaved slider edit, so read draft rather than cfg.
+function syncRange(el,value){
+ const parent=el.closest('.slide');
+ if(!parent)return;
+ const range=parent.querySelector('input[type=range]');
+ range.value=value;
+ if(el===range)parent.querySelector('input[type=number]').value=range.value;
+ range.style.setProperty('--fill',100*(range.value-range.min)/(range.max-range.min)+'%')
+}
+function finishNumber(el,revert=false){
+ const key=el.dataset.key;
+ if(!key||!draft||!['settings','home'].includes(page))return;
+ const value=el.valueAsNumber;
+ if(!revert&&Number.isInteger(value)&&el.validity.valid&&value!==draft[key])change(key,value,false);
+ el.value=draft[key];syncRange(el,draft[key])
+}
 document.addEventListener('input',e=>{
  const el=e.target,k=el.dataset.key||el.dataset.slide;
  if(!['settings','home'].includes(page)||!k||!['number','range'].includes(el.type))return;
- const value=el.valueAsNumber;change(k,value,false);
- const parent=el.closest('.slide');
- if(parent){
-  const range=parent.querySelector('input[type=range]');
-  if(el===range)parent.querySelector('input[type=number]').value=el.value;
-  else range.value=value;
-  range.style.setProperty('--fill',100*(range.value-range.min)/(range.max-range.min)+'%');
- }
+ const value=el.valueAsNumber;
+ if(el.type==='range')change(k,value,false);
+ syncRange(el,el.validity.valid&&Number.isFinite(value)?value:draft[k])
 });
+document.addEventListener('focusout',e=>{
+ const el=e.target;
+ if(!el.matches('input[type=number]'))return;
+ if(el.dataset.key)finishNumber(el);
+ else if(editing&&!Number.isFinite(el.valueAsNumber))rangeUI()
+});
+document.addEventListener('keydown',e=>{
+ const el=e.target;
+ if(!el.matches?.('input[type=number]'))return;
+ if(e.ctrlKey&&e.code==='KeyS'&&el.dataset.key){finishNumber(el);return}
+ if(e.key!=='Enter'&&e.key!=='Escape')return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(e.key==='Escape'){
+  if(el.dataset.key)finishNumber(el,true);
+  else if(editing)rangeUI()
+ }
+ el.blur()
+},true);

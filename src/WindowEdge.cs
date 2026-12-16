@@ -1,0 +1,69 @@
+using System.Drawing.Imaging;
+
+namespace Retracement;
+
+// The host region omits partial pixels. Only the fringe and shadow are
+// composited, leaving the entire WebView (including video) at native resolution.
+internal sealed class WindowEdge : AlphaWindow
+{
+    (Size,int,Color,Color) key;
+    int pad;
+
+    internal static Region Shape(Size size,int radius){
+        var result=new Region(new Rectangle(Point.Empty,size));
+        for(int y=0;y<radius;y++){
+            int inset=(int)Math.Ceiling(radius-Math.Sqrt(y*(2*radius-y)));
+            foreach(int top in new[]{y,size.Height-1-y}){
+                result.Exclude(new Rectangle(0,top,inset,1));
+                result.Exclude(new Rectangle(size.Width-inset,top,inset,1));
+            }
+        }
+        return result;
+    }
+
+    internal static unsafe Bitmap PaintEdge(Size size,int radius,int pad,Color left,Color right){
+        var b=new Bitmap(size.Width+2*pad,size.Height+2*pad,PixelFormat.Format32bppPArgb);
+        var data=b.LockBits(new Rectangle(Point.Empty,b.Size),ImageLockMode.WriteOnly,b.PixelFormat);
+        try{
+            int w=size.Width,h=size.Height;
+
+            for(int y=-pad;y<h+pad;y++){
+                var row=(int*)((byte*)data.Scan0+(y+pad)*data.Stride);
+                new Span<int>(row,w+2*pad).Clear();
+                int dy=Math.Max(0,radius-Math.Min(y,h-1-y));
+                int inset=dy>=radius?radius:(int)Math.Ceiling(radius-Math.Sqrt(radius*radius-dy*dy));
+                for(int x=-pad;x<w+pad;x++){
+                    if(y>=0&&y<h&&x>=inset&&x<w-inset){x=w-inset-1;continue;}
+                    double dx=Math.Max(0,radius-.5-Math.Min(x,w-1-x)),v=Math.Max(0,dy-.5);
+                    double d=Math.Sqrt(dx*dx+v*v)-radius;
+                    double fill=Math.Clamp(.5-d,0,1);
+                    double shade=.42*Math.Exp(-6*Math.Pow(Math.Max(0,d)/pad,2));
+                    var c=x<w/2?left:right;
+                    int a=(int)Math.Round(255*(fill+(1-fill)*shade));
+                    row[x+pad]=(a<<24)|((int)Math.Round(fill*c.R)<<16)|((int)Math.Round(fill*c.G)<<8)|(int)Math.Round(fill*c.B);
+                }
+            }
+        }finally{b.UnlockBits(data);}
+        return b;
+    }
+
+    internal bool Fit(Form owner,int radius,Color left,Color right){
+        var next=(owner.Size,radius,left,right);
+        if(key!=next){
+            pad=radius+radius/2;
+            using var surface=PaintEdge(owner.Size,radius,pad,left,right);
+            if(!Upload(surface)){key=default;return false;}
+            key=next;
+            owner.Region=Shape(owner.Size,radius);
+            if(!DrawAt(new(owner.Left-pad,owner.Top-pad),surface.Size,255)){key=default;return false;}
+        }
+        MoveWith(owner);
+        if(!Visible)Show(owner);
+        return true;
+    }
+    internal void MoveWith(Form owner){
+        if(!owner.Visible||owner.WindowState==FormWindowState.Minimized){Hide();return;}
+        Location=new(owner.Left-pad,owner.Top-pad);
+    }
+    internal void ResetEdge(){Hide();key=default;ReleaseImage();}
+}

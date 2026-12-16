@@ -37,6 +37,24 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '--update') = 0 then Result := True;
 end;
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := FromUpdater and ((PageID = wpWelcome) or (PageID = wpSelectDir) or
+    (PageID = wpReady) or (PageID = wpSelectTasks) or (PageID = wpSelectProgramGroup) or (PageID = wpFinished));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var I: Integer;
+begin
+  Result := '';
+  if not FromUpdater then Exit;
+  for I := 1 to 300 do begin
+    if not CheckForMutexes('Local\Retracement.Desktop') then Exit;
+    Sleep(100);
+  end;
+  Result := 'Retracement is still running. Exit it from the tray, then retry.';
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Value: String;

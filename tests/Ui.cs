@@ -68,9 +68,12 @@ internal sealed partial class Shell{
             }
             Checks.Log("Motion baseline "+await Js("JSON.stringify([matchMedia('(prefers-reduced-motion: reduce)').matches,getComputedStyle($('#arm'),'::after').transitionDuration,document.visibilityState])"));
             await Js("window.keyTest=(key,extras)=>!document.dispatchEvent(new KeyboardEvent('keydown',{key,...extras,bubbles:true,cancelable:true}))");
-            await Wait("keyTest('Tab')&&keyTest('Tab',{shiftKey:true})&&keyTest('Alt',{altKey:true})&&keyTest('s',{altKey:true})&&!keyTest('x',{})");
-            if(Bind(new Settings{HotkeyModifiers=1,HotkeyVk=121}))throw new Exception("Alt shortcut bound");
-            Checks.Log("PASS Tab / Shift+Tab / Alt cancellation and Alt registration guard");
+            await Wait("keyTest('Tab')&&keyTest('Tab',{shiftKey:true})&&keyTest('Alt',{altKey:true})&&!keyTest('s',{altKey:true})&&!keyTest('x',{})");
+            if(RegisterHotKey(Handle,72,1|0x4000,121)){
+                UnregisterHotKey(Handle,72);
+                Checks.Log("PASS Windows registered and released Alt+F10");
+            }else Checks.Log("Alt+F10 unavailable on host, Win32 "+System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+            Checks.Log("PASS Tab / Shift+Tab / bare Alt navigation blocked and Alt combinations allowed");
             if(await Js("errors.length")!="0")throw new Exception("Key test raised "+await Js("errors.join()"));
             Checks.Log("fonts "+await Js("JSON.stringify([...document.fonts].map(f=>[f.family,f.weight,f.status]))"));
             await Js("window.field=k=>document.querySelector('[data-key='+k+']').nextElementSibling; window.pick=i=>choices.children[i].click();");
@@ -152,8 +155,13 @@ internal sealed partial class Shell{
             Checks.Log("PASS owned tooltip window shown and dismissed");
             await Js("closeChoices()");
             await Wait("$('.mark').complete&&$('.mark').naturalWidth===144&&!!$('.commitKey')&&!$('.user')&&!$('#apply')&&cfg.captureTarget==='Display'");
-            if(Region!=null)throw new Exception("Window shape");
-            Checks.Log("PASS compositor corners requested without region, Khanda emblem and default Display");
+            if(Region==null||Region.IsVisible(1,1)||Region.IsVisible(3,3)||!Region.IsVisible(8,8)||this.edge?.Visible!=true)throw new Exception("Window shape");
+            using(var sample=WindowEdge.PaintEdge(Size,16,24,frameLeft,frameRight)){
+                var pixel=sample.GetPixel(28,28);
+                if(pixel.A==0||pixel.A==255||sample.GetPixel(60,60).A!=0)throw new Exception("Window edge coverage");
+            }
+            await Wait("$('[data-key=reserveGb]').closest('.control').textContent.trim()==='Reserve'");
+            Checks.Log("PASS antialiased corners and Reserve label, Khanda emblem and default Display");
             await Js("window.queryTerm=q=>{finder();$('#find').value=q;$('#find').dispatchEvent(new InputEvent('input'))}");
             await Snap("searchBar","finder()");
             await Wait("$('#find').placeholder==='Search'&&$('#find').offsetHeight===36&&$('#find').offsetWidth===innerWidth-$('#rail').offsetWidth-28");
@@ -234,7 +242,29 @@ internal sealed partial class Shell{
             await Wait("$('[data-do=pick]').textContent==='Ctrl +'");
             await Js("keyTest('Escape')");
             await Wait("!picking&&!dirty");
-            Checks.Log("PASS held shortcut modifiers, key release and cancel");
+            await Js("$('[data-do=pick]').click();keyTest('Alt',{altKey:true})");
+            await Wait("picking&&$('[data-do=pick]').textContent==='Alt +'");
+            await Js("keyTest('F10',{keyCode:121,altKey:true})");
+            await Wait("!picking&&draft.hotkeyVk===121&&draft.hotkeyModifiers===1&&keyNames(draft).join(' + ')==='Alt + F10'");
+            await Js("beginPrefs(tab);paintPrefs();enableApply()");
+            Checks.Log("PASS Alt + F10 in picker, held shortcut modifiers, key release and cancel");
+            await Js("""
+                window.beforeRelease=release;window.beforeStat=stats;
+                release={available:true,version:'1.4.5',message:'v1.4.5'};running=true;stats={ms:5000};
+                paintUpdate();enableApply();$('[data-do=update]').click()
+                """);
+            await Wait("$('dialog').open&&$('#keepBuffer').checked&&!$('[data-do=update]').disabled");
+            await Snap("updateChoice");
+            await Js("$('dialog [data-do=dismiss]').click();running=false;stats=beforeStat;confirmUpdate()");
+            await Wait("$('dialog').open&&!$('#keepBuffer')");
+            await Js("$('dialog [data-do=dismiss]').click();showUpdateProgress({label:'Downloading',percent:53,cancelable:true})");
+            await Wait("$('dialog progress').value===53&&!$('[data-do=cancelUpdate]').disabled");
+            await Snap("updateProgress");
+            await Js("showUpdateProgress({label:'Starting Installer',percent:-1,cancelable:false})");
+            await Wait("$('dialog progress').hidden&&$('[data-do=cancelUpdate]').disabled");
+            await Js("showUpdateProgress(null);release=beforeRelease;paintUpdate();update()");
+            await Wait("!$('dialog').open&&!$('dialog').hasAttribute('data-update')");
+            Checks.Log("PASS update confirmation with and without capture, progress, cancel state and dismissal");
             if(Environment.GetCommandLineArgs().Contains("--check-release")){
                 await Js("$('[data-do=checkUpdate]').click()");
                 await Wait("!!release.message&&!release.pending");
@@ -251,6 +281,21 @@ internal sealed partial class Shell{
             await Js("closeChoices();change('theme','dark');change('captureTarget','Display');$('.commitKey').click()");
             await Wait("cfg.captureTarget==='Display'&&cfg.theme==='dark'&&!dirty");
             Checks.Log("PASS in-place theme swap, no transitional borders, restored Display");
+            await Js("""
+              window.typeNumber=(el,v,finish='blur')=>{
+               el.focus();el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
+               if(finish==='blur')el.blur();else el.dispatchEvent(new KeyboardEvent('keydown',{key:finish,bubbles:true}))
+              };
+              window.durationBox=$('[data-key=replayDurationSeconds]');
+              typeNumber(durationBox,'127','Enter');typeNumber(durationBox,'');
+              typeNumber(durationBox,'13','Escape');typeNumber(durationBox,'9999')
+            """);
+            await Wait("draft.replayDurationSeconds===127&&durationBox.value==='127'&&$('[data-slide=replayDurationSeconds]').value==='127'");
+            await Js("typeNumber(durationBox,cfg.replayDurationSeconds);go('settings','storage');window.reserveBox=$('[data-key=reserveGb]');typeNumber(reserveBox,'0');typeNumber(reserveBox,'')");
+            await Wait("draft.reserveGb===0&&reserveBox.value==='0'");
+            await Js("typeNumber(reserveBox,cfg.reserveGb);go('home')");
+            await Wait("!dirty");
+            Checks.Log("PASS cleared duration, zero reserve, undo, Enter and slider synchronization");
             await Js("change('replayDurationSeconds',3)");
             await Task.Delay(650);
             await Wait("dirty&&!!invalidDraft()&&!$('[data-do=revert]').hidden");
@@ -328,11 +373,14 @@ internal sealed partial class Shell{
                 await Snap("fullPlayer");
                 await Js("send('full')");
                 await Wait("!full && video.currentTime>=.45");
-                if(Bounds!=normal||Region!=null)throw new Exception("Window not restored");
+                if(Bounds!=normal||Region==null||this.edge?.Visible!=true)throw new Exception("Window not restored");
                 Checks.Log("PASS full + return");}
                 await Js("$('[data-do=beginEdit]').click();$('#ratio').nextElementSibling.click();$('#choices [data-index=\"4\"]').click();trim(true,.3)");
                 await Wait("$('.frames canvas.ready')?.dataset.frames==='9'&&stripVideo===null&&$('#seek').hidden&&$('#edit').offsetHeight>0");
                 await Wait("!!$('#ratio').nextElementSibling.offsetWidth&&aspect===1&&$('#ratio').nextElementSibling.innerText==='1:1'");
+                await Js("window.originalRange=[lo,hi];typeNumber($('#from'),'');typeNumber($('#to'),'')");
+                await Wait("$('#from').value===lo.toFixed(2)&&$('#to').value===hi.toFixed(2)&&originalRange[0]===lo&&originalRange[1]===hi");
+                Checks.Log("PASS empty trim fields restore both boundaries");
                 await Snap("editor");
                 await Wait("$('#head').hidden&&$('#a').offsetWidth===6&&$('[data-do=export]').innerText==='Save'");
                 Checks.Log("PASS no marker on editor entry or trim");

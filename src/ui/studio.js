@@ -12,7 +12,7 @@ function theme(s){
  if(theme.current===r.tone)return;
  theme.current=r.tone;
  const style=getComputedStyle(document.documentElement);
- send('theme',{dark:r.tone==='dark',colors:['--surface','--hover','--text','--line','--quiet'].map(k=>style.getPropertyValue(k).trim())})
+ send('theme',{dark:r.tone==='dark',frame:['--rail','--base'].map(k=>style.getPropertyValue(k).trim()),colors:['--surface','--hover','--text','--line','--quiet'].map(k=>style.getPropertyValue(k).trim())})
 }
 sysTheme.onchange=()=>theme(draft||cfg);
 const libraryLinks=[['allClips','All Clips','film'],['favorites','Favorites','star']];
@@ -95,7 +95,7 @@ function home(){
  line('Save Clip',btn('save','Save','','action','Save the current buffer','disabled'));
  const disk=line('Clips Folder',btn('section:storage','','chev','jump',s.saveDestination))+
  line('Clips',info('clipCount'))+line('Used',info('used'))+line('Free',info('free'))+
- line('Reserve, GB',slide('reserveGb',s,0,1000,'Disk reserve'),'Clips cannot be saved below the free space reserve')+
+ line('Reserve',slide('reserveGb',s,0,1000,'Disk reserve in GB'),'Keep this much space free after saving a clip, in GB.')+
  line('Library',btn('folder','Open Folder','','outline','Open clips folder'));
  return '<div class="workspace">'+box('Main',rows)+box('Video And Audio',media)+box('Replay Buffer',runtime)+box('Storage',disk)+'</div><div id="alert" role="status"><span></span></div>'
 }
@@ -156,7 +156,7 @@ function update(){
  $('[data-do=save]').disabled=!running||sec<.2||!!busy;
  const alert=$('#alert');
  let message=stats.micHr?'Microphone error. Check the device.':stats.audioHr?'Audio source unavailable.':state==='waiting for game'?'Open a supported game or add a rule in Games.':state==='paused'?'Game minimized. Audio and video paused.':state==='error'||state==='capture unavailable'?'No frames received. Check the source and restart capture.':'';
- if(!registered&&!dirty)message=cfg.hotkeyModifiers&1?'Alt is disabled. Pick a shortcut in Application.':'Shortcut in use. Choose another in Application.';
+ if(!registered&&!dirty)message='Shortcut in use. Choose another in Application.';
  alert.firstElementChild.textContent=message;alert.classList.toggle('emptyHint',!message)
 }
 function go(next,which,force=false){
@@ -203,7 +203,8 @@ function run(el){
  case 'settings':if($('#preferences').inert)route(()=>go('settings','games'));break;
  case 'jump':jumpResult(+v);break;
  case 'checkUpdate':send('checkUpdate');break;
- case 'update':confirmBox('Update Retracement?', 'Download the setup file, verify its SHA-256 and show it in File Explorer. Run it after exiting Retracement.','Update',()=>send('update'));break;
+ case 'update':confirmUpdate();break;
+ case 'cancelUpdate':el.disabled=true;send('cancelUpdate');break;
  case 'find':finder();break;
  case 'closeFind':$('.searchIcon')?.focus();break;
  case 'min':case 'close':
@@ -254,6 +255,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-do]')||e.tar
 document.addEventListener('keydown',e=>{
  if($('dialog').open)return;
  if(picking)return pickKey(e);
+ if(e.altKey)return;
  if(!$('#pop').hidden&&!$('#pop').inert&&e.key==='Escape'){dismiss();return}
  if(e.ctrlKey&&e.code==='KeyK'&&!full){e.preventDefault();finder();return}
  if(page==='watch')return playerKey(e);
@@ -303,7 +305,8 @@ chrome.webview.addEventListener('message',e=>{
   diskInfo();update();
   if(queuedCommit&&!busy){const target=queuedCommit;queuedCommit=null;saveSettings(false,target.start)}
   else if(dirty)scheduleSave();break;
- case 'updateState':release=d;paintUpdate();break;
+ case 'updateState':release=d;paintUpdate();enableApply();break;
+ case 'updateProgress':showUpdateProgress(d);break;
  case 'stars':stars=d;drawClips();movieActions();break;
  case 'busy':busy=d;
   if(!busy&&!applying&&queuedCommit){const target=queuedCommit;queuedCommit=null;saveSettings(false,target.start)}
