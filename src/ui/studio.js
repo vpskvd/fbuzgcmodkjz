@@ -210,7 +210,7 @@ function run(el){
     limit=48;
     drawClips();
     $('#results').scrollTop=0;
-   });
+   },true);
    break
   }
   const target=()=>route(()=>{

@@ -126,7 +126,7 @@ document.addEventListener('keydown',e=>{
 // Route transitions capture only the visible main viewport. Keep the rail and header live, and
 // never start a navigation transition when a profile is acknowledged.
 let transition;
-function route(action){
+function route(action,clipsOnly=false){
  closeChoices();
  // Ask before taking the old view snapshot, so the modal never gets composited twice.
  if(editing){
@@ -137,9 +137,10 @@ function route(action){
  }
  if(!document.startViewTransition||!motionTime('--page'))return action();
  transition?.skipTransition();
+ document.documentElement.classList.toggle('clips-only',clipsOnly);
  const current=transition=document.startViewTransition(action);
  current.ready.catch(()=>{}); // interrupted by a newer route
- current.finished.finally(()=>{if(current===transition)transition=null})
+ current.finished.finally(()=>{if(current===transition){transition=null;document.documentElement.classList.remove("clips-only")}})
 }
 
 // Dwell is bound to the row rather than individual glyphs. No native tooltip

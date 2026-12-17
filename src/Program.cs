@@ -158,14 +158,14 @@ internal sealed partial class Shell:Form
         borderResult=ApplyChrome(Handle,true);
         RefreshEdge();
     }
-    void RefreshEdge(){
+    void RefreshEdge(bool beginDrag=false){
         if(quitting||!IsHandleCreated||DesignMode)return;
-        if(inMove)return;
+        if(inMove&&!beginDrag)return;
         if(expanded){Region=null;edge?.ResetEdge();return;}
         if(!Visible||WindowState==FormWindowState.Minimized||Width<100||Height<100){edge?.Hide();return;}
         int radius=Math.Clamp((int)Math.Round(16d*Width/MenuWidth),4,Math.Min(Width,Height)/3);
         edge??=new WindowEdge();
-        if(!edge.Fit(this,radius,frameLeft,frameRight)){
+        if(!edge.Fit(this,radius,frameLeft,frameRight,beginDrag)){
             edge.ResetEdge();Region=null;ApplyChrome(Handle,false);
         }
     }
@@ -278,6 +278,7 @@ internal sealed partial class Shell:Form
     protected override void WndProc(ref Message m){
         if(m.Msg==0x231&&!expanded&&edge?.Visible==true){
             inMove=true;
+            if(SystemInformation.DragFullWindows)RefreshEdge(true);
         }
         // WM_MOVING supplies a proposed screen rectangle before the shell moves us.
         if(m.Msg==0x216&&m.LParam!=IntPtr.Zero&&inMove&&edge?.Visible==true&&SystemInformation.DragFullWindows){

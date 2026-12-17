@@ -75,21 +75,64 @@ function player(c,edit){
 let releasePreview;
 function previewSurface(v){
  const stage=$('.stage'),viewport=$('.viewport');
- // Size against the available physical pixels once per layout change. Keep the
- // same filter and bounds through an entire drag, including asynchronous seeks.
+ // Keep native video for near-source and 1:1 playback. Below half-size
+ // a single bilinear sample can miss entire rows of a desktop recording.
+ const layers=[];
+ let frame=0,failed=false;
+ function resetLayers(){
+  if(frame)v.cancelVideoFrameCallback(frame);
+  frame=0;
+  for(const ctx of layers){ctx.canvas.remove();ctx.canvas.width=0}
+  layers.length=0
+ }
+ function paint(){
+  if(video!==v||!layers.length||v.readyState<2)return;
+  let source=v;
+  try{
+   for(const ctx of layers){
+    const target=ctx.canvas;
+    ctx.drawImage(source,0,0,target.width,target.height);
+    source=target
+   }
+   source.hidden=false
+  }catch{failed=true;resetLayers()}
+ }
+ function nextFrame(){
+  frame=0;
+  paint();
+  if(video===v&&layers.length)frame=v.requestVideoFrameCallback(nextFrame)
+ }
  function fit(){
   if(video!==v||!v.videoWidth)return;
   const rect=viewport.getBoundingClientRect(),dpr=devicePixelRatio;
-  const fitted=full&&editing&&!exporting;
   const factor=Math.min(rect.width*dpr/v.videoWidth,rect.height*dpr/v.videoHeight);
-  stage.classList.toggle('fitted-edit',fitted&&factor<.98);
-  if(!fitted||factor<=0){
-   stage.style.removeProperty('width');stage.style.removeProperty('height');
-   return
-  }
-  const w=Math.round(v.videoWidth*factor),h=Math.round(v.videoHeight*factor);
-  stage.style.width=w/dpr+'px';stage.style.height=h/dpr+'px'
+  if(factor<=0)return;
+  const w=Math.max(1,Math.round(v.videoWidth*factor)),h=Math.max(1,Math.round(v.videoHeight*factor));
+  // Snap the origin as well as both dimensions to physical pixels.
+  const align=(start,size,n)=>(Math.round((start+size/2)*dpr-n/2)/dpr-start)+'px';
+  Object.assign(stage.style,{placeSelf:'start',left:align(rect.left,rect.width,w),top:align(rect.top,rect.height,h),width:w/dpr+'px',height:h/dpr+'px'});
+  const last=layers.at(-1)?.canvas;
+  if(last&&last.width===w&&last.height===h)return;
+  resetLayers();
+  if(failed||factor>=.5||!v.requestVideoFrameCallback)return;
+  let width=v.videoWidth,height=v.videoHeight;
+  do{
+   width=Math.max(w,Math.ceil(width/2));height=Math.max(h,Math.ceil(height/2));
+   const layer=document.createElement('canvas');
+   layer.width=width;layer.height=height;
+   const ctx=layer.getContext('2d',{alpha:false});
+   if(!ctx){resetLayers();failed=true;return}
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+   layers.push(ctx)
+  }while(width>w||height>h);
+  const output=layers.at(-1).canvas;
+  output.hidden=true;output.className='downsample';output.setAttribute('aria-hidden','true');
+  output.addEventListener('contextlost',()=>{if(output.isConnected){failed=true;resetLayers()}});
+  v.after(output);
+  nextFrame()
  }
+ v.addEventListener('loadeddata',paint);
+ v.addEventListener('seeked',paint);
  const observer=new ResizeObserver(fit);
  observer.observe(viewport);
  v.addEventListener('loadedmetadata',fit);
@@ -113,7 +156,7 @@ function previewSurface(v){
  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=normal;
  stage.oncontextmenu=e=>e.preventDefault();
  window.addEventListener('blur',normal);window.addEventListener('resize',normal);
- releasePreview=()=>{normal();observer.disconnect();v.removeEventListener('loadedmetadata',fit);window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
+ releasePreview=()=>{normal();resetLayers();observer.disconnect();v.removeEventListener('loadeddata',paint);v.removeEventListener('seeked',paint);v.removeEventListener('loadedmetadata',fit);window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
 }
 function movieActions(){
  if(!clip)return;
@@ -206,7 +249,7 @@ function editMode(on){
  $('.ratio').hidden=!on;
  $('#seek').hidden=on;showControls();refreshFull();
  $('#total').textContent=time(video.duration,on);
- if(on){resetEdit();buildStrip()}else{;resolution()}
+ if(on){resetEdit();buildStrip()}else{resolution()}
  movieActions();position()
 }
 // Windows owns the active timeline. Keep a DOM fallback for loading, popups

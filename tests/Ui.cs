@@ -286,6 +286,12 @@ internal sealed partial class Shell{
             await Js("closeChoices()");
             await Wait("$('.mark').complete&&$('.mark').naturalWidth===144&&!!$('.commitKey')&&!$('.user')&&!$('#apply')&&cfg.captureTarget==='Display'");
             if(Region==null||Region.IsVisible(1,1)||Region.IsVisible(3,3)||!Region.IsVisible(8,8)||this.edge?.Visible!=true)throw new Exception("Window shape");
+            using(var drag=WindowEdge.PaintEdge(Size,16,24,Color.White,Color.White,true)){
+                for(int x=0;x<48;x++){
+                    var px=drag.GetPixel(x,50);
+                    if(px.R!=0||px.G!=0||px.B!=0||px.A>72)throw new Exception("Drag fringe");
+                }
+            }
             using(var sample=WindowEdge.PaintEdge(Size,16,24,frameLeft,frameRight)){
                 var pixel=sample.GetPixel(28,28);
                 if(pixel.A==0||pixel.A==255||sample.GetPixel(60,60).A!=0)throw new Exception("Window edge coverage");
@@ -479,7 +485,7 @@ internal sealed partial class Shell{
                 await Wait("stars.includes(clips[0].id)");
                 await Js("window.retained=[$('.heading'),$('#search'),$('#results'),$('.foot')];window.firstTile=$('.poster');$('nav [data-do=allClips]').click()");
                 await Wait("firstTile.isConnected&&!transition");
-                await Js("$('nav [data-do=favorites]').click();window.libraryAnimated=!!transition");
+                await Js("$('nav [data-do=favorites]').click();window.libraryAnimated=!!transition&&getComputedStyle($('#results')).viewTransitionName==='clip-list'&&getComputedStyle($('main')).viewTransitionName==='none'");
                 await Wait("!document.startViewTransition||!motionTime('--page')||libraryAnimated");
                 await Wait("retained.every(node=>node.isConnected)&&!transition&&$('.heading h1').textContent==='Favorites'");
                 await Wait("document.querySelectorAll('.poster').length===1");
@@ -500,7 +506,7 @@ internal sealed partial class Shell{
                 Checks.Log("video "+await Js("JSON.stringify([video.duration,video.videoWidth,video.videoHeight,video.currentTime])"));
                 Checks.Log("Windowed playback counters "+await Js("(()=>{const q=video.getVideoPlaybackQuality();return JSON.stringify([q.totalVideoFrames,q.droppedVideoFrames])})()"));
                 await Snap("player","video.pause();video.currentTime=.5;showControls()");
-                await Wait("!$('.preview-frame')&&getComputedStyle(video).filter==='none'&&video.clientWidth===$('.stage').clientWidth");
+                await Wait("getComputedStyle(video).filter==='none'&&video.clientWidth===$('.stage').clientWidth&&(!$('.downsample')||(!$('.downsample').hidden&&$('.downsample').width===Math.round(video.getBoundingClientRect().width*devicePixelRatio)))");
                 await Task.Delay(2100);
                 await Wait("!document.body.classList.contains('idle')&&+getComputedStyle($('.deck')).opacity===1");
                 await Wait("getComputedStyle($('.stage')).borderRadius==='11px'");
