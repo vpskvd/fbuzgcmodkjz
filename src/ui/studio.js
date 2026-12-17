@@ -194,8 +194,21 @@ function run(el){
    break
   }
   if(exporting)return toast('Finish or cancel the export first.',true);
+  const favorite=op==='favorites';
+  if(page==='library'){
+   if(onlyStar===favorite)break;
+   transition?.skipTransition();
+   closeChoices();hideTip();
+   onlyStar=favorite;
+   nav();
+   $('#view .heading h1').textContent=favorite?'Favorites':'All Clips';
+   limit=48;
+   drawClips();
+   $('#results').scrollTop=0;
+   break
+  }
   const target=()=>route(()=>{
-   onlyStar=op==='favorites';game=search='';limit=48;go('library',null,false)
+   onlyStar=favorite;game=search='';limit=48;go('library',null,false)
   });
 
   if(editing)return confirmBox('Close Editor?','Your selection and crop will be lost.','Continue',()=>{editing=false;target()});
@@ -203,7 +216,7 @@ function run(el){
  case 'settings':if($('#preferences').inert)route(()=>go('settings','games'));break;
  case 'jump':jumpResult(+v);break;
  case 'checkUpdate':send('checkUpdate');break;
- case 'update':confirmUpdate();break;
+ case 'update':requestUpdate();break;
  case 'cancelUpdate':el.disabled=true;send('cancelUpdate');break;
  case 'find':finder();break;
  case 'closeFind':$('.searchIcon')?.focus();break;

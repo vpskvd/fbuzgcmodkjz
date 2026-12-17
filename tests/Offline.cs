@@ -33,10 +33,10 @@ internal static class Offline
         var package=ReleasePackage.Parse(json,current)!;
         using var output=new MemoryStream();
         await package.VerifyAndSave(new MemoryStream(fixture),output,default);
-        Check(Shell.UpdateAllowed(true,"save")&&Shell.UpdateAllowed(true,"discard")&&!Shell.UpdateAllowed(true,"off")
-            &&!Shell.UpdateAllowed(false,"discard")&&Shell.UpdateAllowed(false,"off"),"update requires matching capture consent");
+        Check(Shell.UpdateAllowed(true,"save")&&!Shell.UpdateAllowed(true,"discard")&&!Shell.UpdateAllowed(true,"off")
+            &&!Shell.UpdateAllowed(false,"discard")&&Shell.UpdateAllowed(false,"off"),"active capture requires preserving the replay");
         var cmd=Shell.SetupCommand(Path.Combine(Checks.Root,"folder with spaces",ReleasePackage.FileName));
-        Check(cmd.UseShellExecute&&cmd.Arguments.Contains("--update")&&cmd.Arguments.Contains("/NORESTART")&&cmd.Arguments.Contains("/NOCLOSEAPPLICATIONS"),"direct setup command with restart and no forced closing");
+        Check(cmd.UseShellExecute&&cmd.Arguments.Contains("/SILENT")&&cmd.Arguments.Contains("/SP-")&&cmd.Arguments.Contains("--update")&&cmd.Arguments.Contains("/NORESTART")&&cmd.Arguments.Contains("/NOCLOSEAPPLICATIONS"),"unattended setup with visible progress, no reboot or forced closing");
         using var cts=new CancellationTokenSource();
         cts.Cancel();
         try{await package.VerifyAndSave(new MemoryStream(fixture),Stream.Null,cts.Token);throw new Exception("cancel ignored");}

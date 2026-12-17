@@ -74,11 +74,11 @@ internal sealed partial class Shell
         }finally{checking=false;}
     }
     internal static bool UpdateAllowed(bool active,string capture)=>
-        active?capture is "save" or "discard":capture=="off";
+        active?capture=="save":capture=="off";
 
     internal static ProcessStartInfo SetupCommand(string path)=>new(path){
         UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)!,
-        Arguments="/NORESTART /NOCLOSEAPPLICATIONS --update"
+        Arguments="/SP- /SILENT /NORESTART /NOCLOSEAPPLICATIONS --update"
     };
     void UpdateStep(string label,int percent=-1,bool cancelable=true)=>
         Send("updateProgress",new{label,percent,cancelable});
@@ -113,16 +113,22 @@ internal sealed partial class Shell
             var digest=await SHA256.HashDataAsync(guard,cancel.Token);
             if(!CryptographicOperations.FixedTimeEquals(digest,Convert.FromHexString(package.Digest)))
                 throw new InvalidDataException("Setup integrity check failed.");
-            if(!Visible||WindowState==FormWindowState.Minimized||!ready||quitting)throw new OperationCanceledException();
+            if(!ready||quitting)throw new OperationCanceledException();
             cancel.Token.ThrowIfCancellationRequested();
             cancel.CancelAfter(System.Threading.Timeout.InfiniteTimeSpan);
-            if(capture=="save"){
-                UpdateStep("Saving Replay",-1,false);
-                await SaveBuffer();
+            if(!UpdateAllowed(recorder!=null,capture))
+                throw new IOException("Capture state changed. Try updating again.");
+            if(recorder is { } current){
+                var stats=current.ReadStats();
+                // Waiting for a game is an armed recorder with no replay to save.
+                if(current.TargetState!="waiting for game"||stats.Bytes>0||stats.Ms>0){
+                    UpdateStep("Saving Replay",-1,false);
+                    await SaveBuffer();
+                }
             }
-            if(!Visible||WindowState==FormWindowState.Minimized||!ready||quitting)throw new OperationCanceledException();
+            if(!ready||quitting)throw new OperationCanceledException();
             cancel.Token.ThrowIfCancellationRequested();
-            UpdateStep("Starting Installer",-1,false);
+            UpdateStep("Installing Update",-1,false);
 #if QA
             throw new IOException("Setup launch disabled in QA.");
 #else

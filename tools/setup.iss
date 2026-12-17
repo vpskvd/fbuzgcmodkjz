@@ -37,10 +37,20 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '--update') = 0 then Result := True;
 end;
+// Older clients explicitly confirm the update but omit /SILENT.
+// Advance only our own Ready and Finished pages on that path.
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := FromUpdater and ((PageID = wpWelcome) or (PageID = wpSelectDir) or
-    (PageID = wpReady) or (PageID = wpSelectTasks) or (PageID = wpSelectProgramGroup) or (PageID = wpFinished));
+    (PageID = wpReady) or (PageID = wpSelectTasks) or
+    (PageID = wpSelectProgramGroup) or (PageID = wpFinished));
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if FromUpdater and (not WizardSilent) and
+    ((CurPageID = wpReady) or (CurPageID = wpFinished)) then
+    PostMessage(WizardForm.NextButton.Handle, $00F5 { BM_CLICK }, 0, 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

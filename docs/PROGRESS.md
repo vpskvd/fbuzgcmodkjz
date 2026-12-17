@@ -1,3 +1,13 @@
+# Retracement 1.4.6
+
+Restored geometricPrecision in the studio, replaced variable weights with the bundled static Noto Sans Regular, Medium and SemiBold faces and moved the source field text up one CSS pixel. All Clips and Favorites reuse the current library view and its filters.
+
+Update starts a verified download with one click. Minimizing no longer cancels an approved update. A live buffer is saved before setup, except when waiting for a game with no replay data. Setup shows progress and reopens the app with capture off. Existing 1.4.4 and 1.4.5 clients still have their original in-app confirmation. Standard manual setup retains the wizard.
+
+Windows x64 release build passed 74 Rust tests. Offline checks passed 33 assertions. Offscreen WebView runs passed 48 assertions at 800 × 638 and 47 in the small layout. These include the loaded font faces, switching filters without a route transition and the update request and progress controls. The QA host does not install a real release.
+
+Run tools/check-update.ps1 with PowerShell 7 and Inno Setup 6, then repeat with -Legacy. Both fixtures completed unattended replacement, preserved an adjacent file and launched a probe. These tests substitute the payload, install path, mutex and registration. A live upgrade of the installed copy was not performed.
+
 # Retracement 1.4.5
 
 The borderless host now animates opening, minimizing, restoring and hiding to the tray in-process. No Windows preferences are changed. The host checks for high contrast and uses a short opacity and position transition otherwise. Fullscreen exit restores the original window and WebView zoom on an unchanged screen. When the work area or DPI changes, it fits the available space again.

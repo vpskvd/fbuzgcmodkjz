@@ -62,20 +62,13 @@ function enableApply(){
 }
 function updateButtons(){
  return '<span class="trim" role="status">'+esc(release.message||'')+'</span>'+btn('checkUpdate',release.pending?'Please Wait…':'Check Update','','', 'Check GitHub Releases',release.pending?'disabled':'')+
- (release.available?btn('update','Update','','main','Install version '+release.version,applying||busy||release.pending?'disabled':''):'')
+ (release.available?btn('update','Update','','main','Install '+release.version+' and restart. Any buffered replay will be saved first.',applying||busy||release.pending?'disabled':''):'')
 }
 function paintUpdate(){const el=$('#updates');if(el)el.innerHTML=updateButtons()}
-function confirmUpdate(){
+function requestUpdate(){
  if(!release.available||release.pending||busy||applying)return;
  if(dirty)return toast('Save your settings with Ctrl+S or discard the changes first.',true);
- const active=running,version=release.version;
- const body='Retracement will verify the download, open setup and restart after installation.'+
-  (active?'<p>Capture will stop. Any unsaved replay will be lost.</p>'+
-    '<label class="bar"><input id="keepBuffer" type="checkbox" '+(stats.ms>200?'checked':'')+'>Save Replay Before Updating</label>':'');
- confirmBox('Update To '+version+'?',body,'Update',()=>{
-  if(running!==active||dirty||busy||applying)return toast('The session changed. Try again.',true);
-  send('update',{version,capture:active?($('#keepBuffer').checked?'save':'discard'):'off'})
- })
+ send('update',{version:release.version,capture:running?'save':'off'})
 }
 function showUpdateProgress(step){
  const dialog=$('dialog');
@@ -136,7 +129,7 @@ function preferences(){
   html=group('Controls',setting('Save Replay',shortcutNote(),btn('pick',picking?'Press Keys…':keyNames(s).join(' + '),'',picking?'main':''))+
    setting('Start With Windows','Open in the system tray with capture off.',toggle('startup',autoStart,'Launch at sign-in'))+sw('Close To Tray','Keep Retracement running when you close the window.','closeToTray')+sw('Desktop Notifications','Show a notification in the top-right corner when Retracement is in the background.','notify'));
   html+=group('Interface',setting('Theme','Follow Windows or choose an appearance.',seg('theme',s.theme,[['dark','Dark'],['light','Light'],['system','System']]))+sw('Diagnostic Log','Local log in the Retracement folder under %LOCALAPPDATA%.','debugLogging'));
-  html+=group('Updates',setting('Retracement '+version,'Check GitHub for a stable release. You can save the replay before restarting.','<div class="bar" id="updates">'+updateButtons()+'</div>'));
+  html+=group('Updates',setting('Retracement '+version,'Update installs the new version and restarts Retracement. An active replay is saved first.','<div class="bar" id="updates">'+updateButtons()+'</div>'));
  }
  return '<div class="prefs">'+html+'</div>';
 }

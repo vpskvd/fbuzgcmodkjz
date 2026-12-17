@@ -1,6 +1,6 @@
 /* Retracement studio primitives. All lengths are logical pixels. */
 :root{
- --reading:.34px;--inset:18px;--nav-gap:4px;--nested:12px;--option-h:31px;--float-pad:6px;--field-size:12px;
+ --reading:.1px;--inset:18px;--nav-gap:4px;--nested:12px;--option-h:31px;--float-pad:6px;--field-size:12px;
  --fast:150ms;--time:255ms;--open:190ms;--close:115ms;--page:270ms;
  --glide:cubic-bezier(.3,.04,.16,1);--curve:cubic-bezier(.25,.55,.18,1);
  --float:color-mix(in srgb,var(--surface) 85%,var(--lift) 9%);
@@ -13,9 +13,10 @@
 @media(prefers-reduced-motion:reduce){:root{--fast:0ms;--time:0ms;--open:0ms;--close:0ms;--page:0ms}}
 
 body,button,input{letter-spacing:var(--reading)}
+nav button,.control .choice .field,.control>button{font-weight:var(--regular)}
 body,#rail,#work,.prefs,.segments,.setting,.control::before,.brand,header{transition:background-color var(--motion),color var(--motion),border-color var(--motion)}
 .segments button{transition:color var(--motion),background-color var(--time) var(--curve)}
-.brand b,nav button{letter-spacing:.36px}
+.brand b,nav button{letter-spacing:.12px}
 #rail nav h2,.group,.workspace h2{letter-spacing:.12px}
 .clip .clip-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums;letter-spacing:0}
 .clip-meta span{white-space:nowrap}
@@ -136,10 +137,10 @@ nav .transport,.pin .transport{fill:currentColor}
 :is(.setting,.block,.heading,.movie-head,.workspace,.toolbar,dialog footer) button[data-do]:not(.square,.field,.jump,.segments button,.tab){
  padding-block:calc(2 * var(--optical)) 0;
 }
-.toolbar .sourceGroup .field>.trim{position:relative;top:var(--optical)}
+
 .control:has(.choice) > span:first-child{color:var(--sub)}
 .control .field{font-size:var(--body)}
-.control .slide input[type=number]{flex-basis:34px;width:34px;font-size:11px}
+.control .slide input[type=number]{flex-basis:34px;width:34px;font-size:12px}
 .control .slide,.control .meter{gap:6px}
 .control .meter progress{height:4px}
 .control .hotkey,.control .outline,.control .action{background:var(--sunken);border-color:var(--line);border-radius:var(--r0)}
@@ -155,12 +156,12 @@ nav .transport,.pin .transport{fill:currentColor}
 #pop.finder [data-do=closeFind]{color:var(--quiet);background:transparent}
 #pop.finder [data-do=closeFind]:hover{color:var(--text);background:var(--hover)}
 #pop.finder{box-shadow:var(--panel-rim),0 2px 9px #0002}
-.control .field>.trim{letter-spacing:.22px}
+.control .field>.trim{letter-spacing:.1px}
 .control .field svg{color:var(--text)}
-.workspace h2,nav h2,.group{font-weight:420}
-.brand b{letter-spacing:.35px}
+.workspace h2,nav h2,.group{font-weight:500;color:var(--dim)}
+.brand b{letter-spacing:.12px;font-weight:var(--bold)}
 .brand .mark{margin-left:-1px}
-.toolbar .sourceGroup .field{padding-inline:11px 9px}
+.toolbar .sourceGroup .field{padding-inline:11px 9px;font-weight:var(--regular)}
 #pop.finder #find::placeholder{color:var(--caption)}
 #pop.finder #find{letter-spacing:.3px}
 [data-tone=light]{--regular:400;--medium:400}

@@ -87,8 +87,8 @@ internal sealed partial class Shell{
             }
             await Snap("indicator","$('#live').hidden=false;$('#live').innerHTML='<span>Recording</span>'");
             await Js("statusLabel()");
-            await Wait("document.fonts.check('500 12.5px Retracement')&&getComputedStyle(document.body).textRendering.toLowerCase()==='auto'");
-            Checks.Log("PASS studio typeface and native text hinting");
+            await Wait("[400,500,600].every(w=>document.fonts.check(w+' 13px Retracement'))&&getComputedStyle(document.body).fontFamily.startsWith('Retracement')&&getComputedStyle(document.body).textRendering.toLowerCase()==='geometricprecision'");
+            Checks.Log("PASS static Noto Sans Regular, Medium and SemiBold with geometric precision");
 
 
             void MenuImage(string name){
@@ -298,22 +298,23 @@ internal sealed partial class Shell{
             await Js("beginPrefs(tab);paintPrefs();enableApply()");
             Checks.Log("PASS Alt + F10 in picker, held shortcut modifiers, key release and cancel");
             await Js("""
-                window.beforeRelease=release;window.beforeStat=stats;
-                release={available:true,version:'1.4.6',message:'v1.4.6'};running=true;stats={ms:5000};
-                paintUpdate();enableApply();$('[data-do=update]').click()
+                window.beforeRelease=release;window.beforeStat=stats;window.beforeRun=running;
+                window.updateRequests=[];window.realPost=chrome.webview.postMessage;
+                chrome.webview.postMessage=function(msg){if(msg.op==='update')updateRequests.push(msg);else realPost.call(this,msg)};
+                release={available:true,version:'1.4.7',message:'v1.4.7'};running=true;stats={ms:5000};
+                paintUpdate();enableApply();$('[data-do=update]').click();
+                running=false;$('[data-do=update]').click();
+                chrome.webview.postMessage=realPost;running=beforeRun;stats=beforeStat
                 """);
-            await Wait("$('dialog').open&&$('#keepBuffer').checked&&!$('[data-do=update]').disabled");
-            await Snap("updateChoice");
-            await Js("$('dialog [data-do=dismiss]').click();running=false;stats=beforeStat;confirmUpdate()");
-            await Wait("$('dialog').open&&!$('#keepBuffer')");
-            await Js("$('dialog [data-do=dismiss]').click();showUpdateProgress({label:'Downloading',percent:53,cancelable:true})");
+            await Wait("!$('dialog').open&&updateRequests.length===2&&updateRequests[0].capture==='save'&&updateRequests[1].capture==='off'&&updateRequests.every(x=>x.version==='1.4.7')");
+            await Js("showUpdateProgress({label:'Downloading',percent:53,cancelable:true})");
             await Wait("$('dialog progress').value===53&&!$('[data-do=cancelUpdate]').disabled");
             await Snap("updateProgress");
-            await Js("showUpdateProgress({label:'Starting Installer',percent:-1,cancelable:false})");
+            await Js("showUpdateProgress({label:'Installing Update',percent:-1,cancelable:false})");
             await Wait("$('dialog progress').hidden&&$('[data-do=cancelUpdate]').disabled");
             await Js("showUpdateProgress(null);release=beforeRelease;paintUpdate();update()");
             await Wait("!$('dialog').open&&!$('dialog').hasAttribute('data-update')");
-            Checks.Log("PASS update confirmation with and without capture, progress, cancel state and dismissal");
+            Checks.Log("PASS one-click update with and without capture, progress, cancel state and dismissal");
             if(Environment.GetCommandLineArgs().Contains("--check-release")){
                 await Js("$('[data-do=checkUpdate]').click()");
                 await Wait("!!release.message&&!release.pending");
@@ -383,7 +384,10 @@ internal sealed partial class Shell{
                 Checks.Log("PASS category, sort and clip metadata bounds");
                 await Js("$('.poster').closest('article').querySelector('[data-do^=\"options:\"]').click();$('#pop [data-do^=\"star:\"]').click()");
                 await Wait("stars.includes(clips[0].id)");
+                await Js("window.retained=[$('.heading'),$('#search'),$('#results'),$('.foot')];window.firstTile=$('.poster');$('nav [data-do=allClips]').click()");
+                await Wait("firstTile.isConnected&&!transition");
                 await Js("$('nav [data-do=favorites]').click()");
+                await Wait("retained.every(node=>node.isConnected)&&!transition&&$('.heading h1').textContent==='Favorites'");
                 await Wait("document.querySelectorAll('.poster').length===1");
                 await Snap("favorites");
                 await Js("oldRail.click()");
@@ -392,7 +396,8 @@ internal sealed partial class Shell{
                 await Wait("!onlyStar && !!$('.poster')");
                 await Js("send('star',{id:clips[0].id})");
                 await Wait("!stars.includes(clips[0].id)");
-                Checks.Log("PASS favorites and filter");
+                await Wait("retained.every(node=>node.isConnected)&&!transition&&$('.heading h1').textContent==='All Clips'");
+                Checks.Log("PASS favorites and filter with stable library content and no route transition");
                 await Snap("context","$('[data-do^=\"options:\"]').click()");
                 await Js("dismiss();$('.poster').click()");
                 await Task.Delay(1000);

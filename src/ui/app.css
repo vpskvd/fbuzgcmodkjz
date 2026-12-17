@@ -2,7 +2,7 @@ body{height:100vh;display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr
 #rail{background:var(--rail);display:flex;flex-direction:column;min-width:0;height:100vh;padding:0 9px}
 .brand,header{height:var(--top);flex-shrink:0;display:flex;align-items:center;-webkit-app-region:drag;border-bottom:1px solid var(--divider)}
 .brand{gap:10px;padding-left:9px;font-size:var(--lead);letter-spacing:.1px;border-color:var(--line)}
-.brand span{display:block;color:var(--dim);font-size:8px;margin-top:2px;letter-spacing:.12px}
+.brand span{display:block;color:var(--dim);font-size:9px;margin-top:2px;letter-spacing:.12px}
 .mark{height:var(--mark);width:var(--mark);display:block;flex:none}
 nav{flex:1;overflow:auto;min-height:0;scrollbar-width:none;padding-top:13px}
 nav h2{margin:0 0 5px 9px;font-size:var(--category);line-height:13px;color:var(--dim);text-transform:uppercase;letter-spacing:0;font-weight:var(--medium)}
@@ -78,7 +78,7 @@ body.full{display:block}body.full #rail,body.full header{display:none}body.full 
 
 
 
-.control>.info{font-size:12px}
+.control>.info{font-size:13px}
 .control>.info.bad{color:var(--bad)}
 .foot span:last-child{white-space:nowrap}
 #view.library-view{height:100%;display:flex;flex-direction:column;padding-bottom:0}
