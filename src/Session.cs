@@ -9,6 +9,10 @@ internal sealed partial class Shell
         var previous=recorder;
         next.Validate();
         bool old=StartupManager.IsEnabled();
+        // A queued double-click can reach the host after the first commit.
+        if(old==startup&&JsonSerializer.Serialize(config,Store.Json)==JsonSerializer.Serialize(next,Store.Json)){
+            Send("applied");return;
+        }
         bool swap=!registered||next.HotkeyVk!=config.HotkeyVk||next.HotkeyModifiers!=config.HotkeyModifiers;
         Busy("Applying settings");
         try{

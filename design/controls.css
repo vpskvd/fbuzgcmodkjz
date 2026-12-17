@@ -74,8 +74,8 @@ main{view-transition-name:studio}
 .toolbar .sourceGroup{display:flex;align-items:center;gap:0;isolation:isolate}
 .toolbar .commitKey{width:35px;border:1px solid var(--divider);border-radius:5px 0 0 5px;color:var(--text)}
 .toolbar .commitKey svg{width:12px;height:12px}
-.toolbar .commitKey.pending{color:var(--accent)}
-[data-tone=light] .toolbar .commitKey.pending{color:#3f4eae}
+input[type=range]{transition:none;touch-action:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{transition:none}
 .toolbar .sourceGroup .field{border-left:0;border-radius:0 5px 5px 0}
 .prefs input:not([type=checkbox]){background:var(--sunken);border-color:transparent;border-radius:6px;padding-inline:10px;height:28px;line-height:18px}
 input::placeholder{color:var(--quiet);opacity:1}
@@ -134,7 +134,7 @@ nav .transport,.pin .transport{fill:currentColor}
 [data-tone=light] .switch:enabled:hover:not(:checked){background:var(--stroke)}
 /* Compensate for the face's ascender without translating the button or its icon. */
 :root{--optical:1px}
-:is(.setting,.block,.heading,.movie-head,.workspace,.toolbar,dialog footer) button[data-do]:not(.square,.field,.jump,.segments button,.tab){
+:is(.setting,.block,.heading,.workspace,.toolbar) button[data-do]:not(.square,.field,.jump,.segments button,.tab){
  padding-block:calc(2 * var(--optical)) 0;
 }
 

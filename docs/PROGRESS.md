@@ -1,3 +1,9 @@
+# Retracement 1.4.8
+
+The filmstrip positions its playhead, trim grips, selection and masks using transforms. Pointer input updates positions without waiting for a seek. The player remembers the selected time separately from the decoder and retains the play or pause state on scrub. Strong downscaling in windowed playback uses a filtered preview at display pixel density. The original video remains the playback and export source. Playback controls hide after two idle seconds and return on activity. The editing deck stays visible in the window. Save and Ctrl+S ignore unchanged drafts and the icon stays neutral. Editor and dialog labels moved up one CSS pixel. Range input no longer recomputes library totals while dragging.
+
+Windows x64. Release passed 74 Rust tests, 33 offline checks and both isolated setup probes. UI automation passed 53 checks at 800 × 638 with a generated 1080p clip and 52 at 776 × 540 with a 480 × 360 clip. A resize notification loop in the first run was fixed by deferring layout work to the next frame. Final runs checked playback after seeking in both states, pointer position at the trim edge, no-op Save, control fading and export. The 1080p run observed 31 distinct boundary positions for 30 injected moves in 518 ms. These are UI samples, not measured display latency or decoded frames. Concurrent gameplay was not benchmarked.
+
 # Retracement 1.4.7
 
 Restored the native system menu and minimize styles on the borderless host. The separately composited edge hides for the duration of a native move loop. Tray menus fit the monitor work area and avoid the overflow panel. They fade in over 155 ms. The editor asks before navigation transitions and handles Escape before numeric inputs. Full screen uses an overlay deck. Video and crop share the original aspect ratio. Timeline updates are synchronized to display frames and coalesce pending preview seeks. Trimming retains an in-range playhead. Playback stops at the out point.

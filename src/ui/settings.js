@@ -43,7 +43,7 @@ function scheduleSave(){
 }
 function saveSettings(silent=false,start=false){
  clearTimeout(saveTimer);
- if(!draft||exporting)return;
+ if(!draft||exporting||(!dirty&&!start))return;
  if(applying){if(!silent)queuedCommit={start};return}
  if(busy)return;
  if(silent&&!liveChanges())return;
@@ -54,7 +54,7 @@ function saveSettings(silent=false,start=false){
 }
 function enableApply(){
  const key=$('.commitKey');if(!key)return;
- key.disabled=!!busy;key.classList.toggle('pending',dirty);
+ key.disabled=!!busy;
  const tip=running?'Save settings and restart the replay buffer · Ctrl+S':'Save settings · Ctrl+S';
  key.dataset.tip=tip;key.setAttribute('aria-label',tip);
  const undo=$('.toolbar [data-do=revert]');undo.hidden=!dirty||(!saveError&&!invalidDraft()&&!Object.keys(draft).some(k=>!liveKeys.includes(k)&&JSON.stringify(draft[k])!==JSON.stringify(cfg[k]))&&startup===autoStart);
@@ -233,7 +233,7 @@ function syncRange(el,value){
  const parent=el.closest('.slide');
  if(!parent)return;
  const range=parent.querySelector('input[type=range]');
- range.value=value;
+ if(el!==range)range.value=value;
  if(el===range)parent.querySelector('input[type=number]').value=range.value;
  range.style.setProperty('--fill',100*(range.value-range.min)/(range.max-range.min)+'%')
 }
@@ -248,7 +248,15 @@ document.addEventListener('input',e=>{
  const el=e.target,k=el.dataset.key||el.dataset.slide;
  if(!['settings','home'].includes(page)||!k||!['number','range'].includes(el.type))return;
  const value=el.valueAsNumber;
- if(el.type==='range')change(k,value,false);
+ if(el.type==='range'){
+  // Keep the draft current even when the pointer leaves the track.
+  draft[k]=value;
+  dirty=autoStart!==startup||JSON.stringify(draft)!==JSON.stringify(cfg);
+  saveError=false;
+  if(k==='reserveGb')$('#free')?.classList.toggle('bad',free>=0&&free<value*1073741824);
+  if(k==='replayDurationSeconds'&&!running&&$('.meter progress'))$('.meter progress').max=value;
+  enableApply()
+ }
  syncRange(el,el.validity.valid&&Number.isFinite(value)?value:draft[k])
 });
 document.addEventListener('focusout',e=>{

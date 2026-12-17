@@ -249,7 +249,7 @@ internal sealed partial class Shell{
             await Wait("$$('.control').every(el=>{const [a,b]=Array.from(el.children,x=>x.getBoundingClientRect());return Math.abs(a.top+a.height/2-b.top-b.height/2)<.55})");
             Checks.Log("PASS symmetric columns and aligned control centers");
             await Task.Delay(750);
-            await Wait("dirty&&cfg.captureTarget==='Display'&&draft.captureTarget==='SpecificWindows'&&$('.commitKey.pending')!==null");
+            await Wait("dirty&&cfg.captureTarget==='Display'&&draft.captureTarget==='SpecificWindows'&&$('.commitKey.pending')===null&&getComputedStyle($('.commitKey')).color===getComputedStyle(document.body).color");
             await Js("$('.commitKey').click()");
             await Wait("!dirty&&!busy&&cfg.captureTarget==='SpecificWindows'");
             if(Store.Read<Settings>("settings").CaptureTarget!="SpecificWindows")throw new Exception("Target not persisted");
@@ -258,15 +258,16 @@ internal sealed partial class Shell{
                 window.stable=[$('.workspace'),$('nav'),$('.toolbar'),field('qualityPreset'),$('#arm')];
                 window.saveY=$('main').scrollTop;window.savedTop=field('qualityPreset').getBoundingClientRect().top;
                 $('#toast').replaceChildren();window.pageChanges=0;
+                $('.commitKey').click();
                 window.monitorSave=new MutationObserver(()=>pageChanges++);
                 monitorSave.observe($('#view'),{childList:true});
                 framesFor('saveOpacity',()=>+getComputedStyle($('#view')).opacity,620)
                 """);
             await core!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent","""{"type":"keyDown","key":"s","code":"KeyS","modifiers":2,"windowsVirtualKeyCode":83}""");
             await core!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent","""{"type":"keyUp","key":"s","code":"KeyS","modifiers":2,"windowsVirtualKeyCode":83}""");
-            await Wait("!busy&&!dirty&&!!window.saveOpacity&&$('#toast').textContent.includes('Settings saved.')");
+            await Wait("!busy&&!dirty&&!!window.saveOpacity&&!applying&&!$('#toast').textContent");
             await Wait("!pageChanges&&stable.every(el=>el.isConnected)&&!transition&&saveOpacity[2]===1&&saveY===$('main').scrollTop&&field('qualityPreset').getBoundingClientRect().top===savedTop");
-            Checks.Log("PASS Ctrl+S stable DOM, scroll and field Y, opacity samples "+await Js("saveOpacity"));
+            Checks.Log("PASS clean Save and Ctrl+S silent, stable DOM, scroll and field Y, opacity samples "+await Js("saveOpacity"));
             await Js("monitorSave.disconnect()");
             await Snap("applied");
             await Js("$('#toast').replaceChildren();go('home',null,true);field('captureTarget').click();pick(0)");
@@ -421,7 +422,12 @@ internal sealed partial class Shell{
                 Checks.Log("load "+await Js("JSON.stringify([errors,video?.readyState,video?.error?.message,video?.networkState,video?.src,video?.currentTime,video?.paused])"));
                 await Wait("!!video && video.readyState>=2");
                 Checks.Log("video "+await Js("JSON.stringify([video.duration,video.videoWidth,video.videoHeight,video.currentTime])"));
-                await Snap("player","video.pause();video.currentTime=.5");
+                await Snap("player","video.pause();video.currentTime=.5;showControls()");
+                await Wait("video.videoWidth<video.clientWidth*devicePixelRatio*1.35||(!$('.preview-frame').hidden&&$('.preview-frame').width===Math.round(video.clientWidth*devicePixelRatio))");
+                await Wait("document.body.classList.contains('idle')&&+getComputedStyle($('.deck')).opacity===0");
+                await Js("document.dispatchEvent(new PointerEvent('pointermove',{bubbles:true}))");
+                await Wait("!document.body.classList.contains('idle')&&+getComputedStyle($('.deck')).opacity===1");
+                Checks.Log("PASS windowed playback preview, idle fade and pointer wake");
                 await Wait("Math.abs(video.clientWidth/video.clientHeight-video.videoWidth/video.videoHeight)<.01");
                 Checks.Log("PASS fitted native video aspect without player padding");
                 await Wait("!!$('#rate').nextElementSibling.offsetWidth");
@@ -482,10 +488,15 @@ internal sealed partial class Shell{
                 await Wait("$('#a').offsetHeight===$('#head').offsetHeight+2&&$('#b').offsetHeight===$('#head').offsetHeight+2&&$('#head').offsetWidth===2&&getComputedStyle($('#head')).backgroundColor===getComputedStyle($('#a')).backgroundColor");
                 await Snap("frameSelected");
                 await Js("play()");
-                await Wait("!video.paused&&$('#head').hidden");
+                await Wait("!video.paused&&$('#head').hidden&&video.currentTime>=video.duration*.49&&video.currentTime<video.duration*.7");
+                await Mouse("mousePressed",.3);await Mouse("mouseMoved",.4);
+                await Wait("!video.paused&&!!scrub&&Math.abs(scrub.x-$('.track').getBoundingClientRect().left-$('.track').clientWidth*.4)<1.5");
+                await Mouse("mouseReleased",.4);
+                await Wait("!video.paused&&video.currentTime>=video.duration*.4&&video.currentTime<video.duration*.62");
+                await Js("video.pause()");
                 await Mouse("mousePressed",.4);await Mouse("mouseReleased",.4);
-                await Wait("video.paused&&!$('#head').hidden");
-                Checks.Log("PASS 2 px accent marker only on selected frame, paused on scrub and hidden on play");
+                await Wait("video.paused&&!$('#head').hidden&&Math.abs(selectedAt/video.duration-.4)<.005");
+                Checks.Log("PASS playback from marker, resume on drag and pause retained");
                 await Mouse("mousePressed",1);
                 await Js("window.motionTrace=[];window.dragStart=performance.now();window.measureTrim=()=>{if(scrub){motionTrace.push(hi);requestAnimationFrame(measureTrim)}};measureTrim()");
                 for(int point=1;point<=30;point++){
@@ -494,6 +505,7 @@ internal sealed partial class Shell{
                 }
                 Checks.Log("Trim samples "+await Js("JSON.stringify({frames:motionTrace.length,positions:new Set(motionTrace).size,ms:performance.now()-dragStart})"));
                 await Wait("new Set(motionTrace).size>3");
+                await Wait("Math.abs($('#b').getBoundingClientRect().left-scrub.x)<1.5");
                 await Wait("$('.track').dataset.drag==='b'&&$('.trim-stamp').textContent===time(hi,true)");
                 await Snap("trimming");
                 await Mouse("mouseReleased",.72);
