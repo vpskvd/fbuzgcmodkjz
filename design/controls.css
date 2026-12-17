@@ -35,6 +35,7 @@ body,#rail,#work,.prefs,.segments,.setting,.control::before,.brand,header{transi
 @media(max-width:695px){.branch>div{padding-left:0}}
 nav button svg{transition:color var(--motion)}
 nav button{line-height:18px}
+nav button>span{position:relative;top:-1px}
 nav button:hover{background:color-mix(in srgb,var(--rail),var(--nav) 46%)}
 nav button[aria-expanded=true]{background:color-mix(in srgb,var(--rail),var(--nav) 19%)}
 nav button[aria-expanded=true]:hover{background:color-mix(in srgb,var(--rail),var(--nav) 38%);color:var(--text)}

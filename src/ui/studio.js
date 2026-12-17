@@ -169,7 +169,7 @@ function go(next,which,force=false){
  observer.disconnect();picking=false;
  if(!draft){beginPrefs(which||'video');theme(cfg)}
  if(next==='settings')tab=which||'app';
- page=next;nav();$('main').scrollTop=0;
+ pendingFavorite=null;page=next;nav();$('main').scrollTop=0;
  const view=$('#view');view.className='';
  if(page!=='home')view.replaceChildren();
  if(page==='settings')paintPrefs();
@@ -181,6 +181,7 @@ function stopBox(){
  if(!running)return;
  confirmBox('Stop Capture?','Unsaved replay footage will be lost. Saved clips will stay in your library.','Stop',()=>send('stop'),true)
 }
+let pendingFavorite=null;
 function run(el){
  const [op,v,val]=el.dataset.do.split(':'),r=el.getBoundingClientRect();
  dismiss();
@@ -196,9 +197,12 @@ function run(el){
   if(exporting)return toast('Finish or cancel the export first.',true);
   const favorite=op==='favorites';
   if(page==='library'){
-   if(onlyStar===favorite)break;
+   if((pendingFavorite??onlyStar)===favorite)break;
+   pendingFavorite=favorite;
    hideTip();
    route(()=>{
+    if(pendingFavorite!==favorite)return;
+    pendingFavorite=null;
     if(page!=='library')return;
     onlyStar=favorite;
     nav();
