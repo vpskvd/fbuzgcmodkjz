@@ -197,7 +197,8 @@ function position(at=seekTarget??selectedAt??video.currentTime){
  if(editing){
   const marker=$('#head');
   if(!scrub&&playAnchor!==null)marker.hidden=false;
-  if(!marker.hidden)marker.style.transform='translate3d('+(stripWidth*at/video.duration-1)+'px,0,0)'
+  if(!marker.hidden)marker.style.transform='translate3d('+(stripWidth*at/video.duration-1)+'px,0,0)';
+  syncNativeStrip()
  }
  else{if(seekTarget===null)$('#seek').value=at;fillTrack('#seek')}
 }
@@ -215,12 +216,14 @@ function play(){
  }else video.pause()
 }
 function closePlayer(){
+ hideNativeStrip();stripReady=false;
  stopScrub();releasePreview?.();releasePreview=null;stripLayout.disconnect();selectedAt=seekTarget=null;stopStrip();cancelAnimationFrame(playbackFrame);
  if(full)send('exitFull');full=false;
  if(video){const old=video;video=null;old.pause();old.removeAttribute('src');old.load()}
  clip=null;editing=false;clearTimeout(idleTimer);document.body.classList.remove('idle','full','watching')
 }
 function editMode(on){
+ hideNativeStrip();stripReady=false;
  if(on&&(!video.duration||video.duration<.15))return;
  stopScrub();playAnchor=selectedAt=seekTarget=null;video.pause();editing=on;$('#edit').hidden=$('#crop').hidden=!editing;
  $('.deck').classList.toggle('cutting',on);
@@ -229,6 +232,82 @@ function editMode(on){
  $('#total').textContent=time(video.duration,on);
  if(on){resetEdit();buildStrip(video)}else{stopStrip();resolution()}
  movieActions();position()
+}
+// Windows owns the active filmstrip. Keep a DOM fallback for loading, popups
+// and unavailable native surfaces, with the same selection and time model.
+let stripEpoch=0,stripSerial=0,nativeShown=false,stripJob=0,stripKey='',stripReady=false,lastSync='';
+function hideNativeStrip(){
+ cancelAnimationFrame(stripJob);stripJob=0;
+ if(nativeShown)send('trimHide');
+ nativeShown=false;stripKey='';lastSync='';
+}
+function stripState(){
+ return {epoch:stripEpoch,serial:stripSerial,lo:lo/video.duration,hi:hi/video.duration,
+  head:$('#head').hidden?-1:clamp((selectedAt??video.currentTime)/video.duration,0,1)}
+}
+function syncNativeStrip(){
+ if(!nativeShown||scrub||!editing||!video?.duration)return;
+ const s=stripState(),sig=[s.serial,s.lo,s.hi,s.head].join('|');
+ if(sig===lastSync)return;
+ lastSync=sig;send('trimSync',s)
+}
+function scheduleStrip(){
+ if(!editing||exporting||!video||!stripReady){hideNativeStrip();return}
+ if(stripJob)return;
+ stripJob=requestAnimationFrame(()=>{
+  stripJob=0;
+  if(!editing||exporting||!video?.duration||!stripReady||$('dialog[open],#choices:not([hidden]),#pop:not([hidden])')){hideNativeStrip();return}
+  const area=$('.frames').getBoundingClientRect(),scale=devicePixelRatio,css=getComputedStyle(document.documentElement);
+  const x=Math.round(area.left*scale),y=Math.round(area.top*scale),width=Math.round(area.right*scale)-x,height=Math.round(area.bottom*scale)-y;
+  const [surface,accent,hot,ink]=['--surface','--accent','--accent-hover','--ink'].map(k=>css.getPropertyValue(k).trim());
+  const key=[x,y,width,height,scale,surface].join(',');
+  if(nativeShown&&stripKey===key)return;
+  if(!width||!height)return;
+  if(scrub){scheduleStrip();return}
+  stripKey=key;stripSerial=0;stripEpoch++;nativeShown=true;
+  send('trimShow',{...stripState(),x,y,width,height,scale,surface,accent,hot,ink,minimum:.15/video.duration,id:clip.id})
+ })
+}
+const stripObserver=new MutationObserver(()=>{if(editing)scheduleStrip()});
+for(const el of [$('dialog'),$('#choices'),$('#pop'),document.documentElement])
+ stripObserver.observe(el,{attributes:true,attributeFilter:['open','hidden','data-tone']});
+function nativeDrag(d){
+ if(!video||!editing||exporting||d.epoch!==stripEpoch)return;
+ const v=video;
+ if(d.phase==='begin'){
+  if(scrub)return;
+  stripSerial=d.serial;
+  const id=d.id==='seek'?'':d.id;
+  const bar=$('.track');
+  scrub={native:true,id,bar,original:selectedAt??v.currentTime,resume:!v.paused,selected:!$('#head').hidden,frame:0,timer:0,pending:null};
+  cancelAnimationFrame(playbackFrame);
+  if(id)v.pause();
+  bar.dataset.drag=d.id;$('.stage').classList.add('scrubbing')
+ }
+ const state=scrub;
+ if(!state?.native||stripSerial!==d.serial)return;
+ const at=d.at*v.duration;
+ if(state.id){setBoundary(state.id==='a',at);rangeUI(at)}
+ else{$('#head').hidden=false;position(at)}
+ $('.trim-stamp').textContent=time(at,true);
+ if(d.phase!=='end'){state.pending=at;flushPreview(v);return}
+ finishTrack(state,v,at);scheduleStrip();syncNativeStrip()
+}
+function finishTrack(state,v,target){
+ const {id,selected,resume,original}=state;
+ const at=clamp(id?original:target,lo,hi);
+ stopScrub();
+ if(id)rangeLabels(at);
+ if(!id)playAnchor=at;
+ else if(playAnchor!==null)playAnchor=clamp(playAnchor,lo,hi);
+ selectedAt=at;
+ if(v.seeking||Math.abs(v.currentTime-at)>.0001)v.currentTime=at;
+ if(id)$('#head').hidden=!selected||at<=lo||at>=hi;
+ position(at);showControls();
+ if(resume&&at<hi){
+  if(v.paused)play();
+  else{selectedAt=null;tickPlayback(v)}
+ }else if(!v.paused)v.pause()
 }
 let stripVideo;
 function stopStrip(){
@@ -239,6 +318,7 @@ function stopStrip(){
 // A separate muted decoder seeks through the source without disturbing playback.
 // The strip is a single small bitmap. Only one seek can be outstanding.
 function buildStrip(source){
+ hideNativeStrip();stripReady=false;
  stopStrip();
  const canvas=$('.frames canvas');
  const ctx=canvas.getContext('2d',{alpha:false});
@@ -261,7 +341,7 @@ function buildStrip(source){
   ctx.save();ctx.beginPath();ctx.rect(i*w,0,w,h);ctx.clip();
   ctx.drawImage(decoder,i*w+(w-dw)/2,(h-dh)/2,dw,dh);ctx.restore();
   canvas.dataset.frames=String(++i);
-  if(i===count){canvas.classList.add('ready');stopStrip()}
+  if(i===count){canvas.classList.add('ready');stopStrip();stripReady=true;scheduleStrip()}
   else seek()
  };
  decoder.src=source.currentSrc||source.src
@@ -270,7 +350,7 @@ function resetEdit(){playAnchor=selectedAt=null;lo=0;hi=video.duration;$('#ratio
 let stripWidth=0,stripGrip=0;
 const stripLayout=new ResizeObserver(()=>requestAnimationFrame(()=>{
  if(!editing||!video?.duration||scrub)return;
- measureStrip();drawBounds();position()
+ measureStrip();drawBounds();position();scheduleStrip()
 }));
 function measureStrip(){
  const rect=$('.track').getBoundingClientRect();
@@ -338,8 +418,8 @@ function queueReadout(state,v){
 }
 function stopScrub(){
  if(!scrub)return;
- const {bar,frame,timer,motion}=scrub;scrub=null;
- cancelAnimationFrame(frame);cancelAnimationFrame(motion);clearTimeout(timer);
+ const {bar,frame,timer}=scrub;scrub=null;
+ cancelAnimationFrame(frame);clearTimeout(timer);
  bar.onpointerrawupdate=bar.onpointermove=bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=null;
  delete bar.dataset.drag;
  $('.stage')?.classList.remove('scrubbing');
@@ -354,7 +434,7 @@ function trackDrag(e){
  const t0=timeAt(e.clientX);
  const id=['a','b'].includes(e.target.id)?(Math.abs(t0-lo)<Math.abs(t0-hi)?'a':'b'):'';
  const initial=id==='a'?lo:hi,original=selectedAt??v.currentTime,selected=!head.hidden;
- const state=scrub={bar,id,stamp,frame:0,timer:0,motion:0,pending:null,x:null,at:0};
+ const state=scrub={bar,id,stamp,frame:0,timer:0,original,selected,resume,pending:null,x:null,at:0};
  // Cache the moving layers. The opposite mask and grip are stationary.
  const grip=id&&$('#'+id).style,mask=id&&$(id==='a'?'.film-mask':'.film-mask.end').style,band=$('#band').style;
  const width=stripWidth+2*stripGrip,unit=stripWidth/v.duration;
@@ -365,34 +445,12 @@ function trackDrag(e){
  if(resume&&id)v.pause();
  bar.setPointerCapture(e.pointerId);
  bar.dataset.drag=id||'seek';
- // Time-based, monotone subpixel travel for both grips and the seek line.
- // Travel at pointer speed except for the final fraction of one display pixel.
- // All three layers share one sample. Selection times never use the eased value.
- const tail=.84/devicePixelRatio;
- let shown=NaN,from=0,target=0,began=0;
  function render(px){
-  shown=px;
   if(!id){head.style.transform='translate3d('+(px-1)+'px,0,0)';return}
   const left=id==='a'?px:fixed;
   grip.transform='translate3d('+px+'px,0,0)';
   mask.transform='scaleX('+(((id==='a'?px:stripWidth-px)+stripGrip)/width)+')';
   band.transform='translate3d('+(left+stripGrip)+'px,0,0) scaleX('+(Math.abs(fixed-px)/width)+')'
- }
- function glide(){
-  state.motion=0;
-  if(scrub!==state)return;
-  const t=clamp((performance.now()-began)/34,0,1);
-  render(target+(from-target)*(1-t)*(1-t));
-  if(t<1)state.motion=requestAnimationFrame(glide)
- }
- function follow(px){
-  if(!Number.isFinite(shown)){target=px;render(px);return}
-  if(px===target)return;
-  target=px;
-  from=px+clamp((shown-px)*.82,-tail,tail);
-  began=performance.now();
-  render(from);
-  if(!state.motion)state.motion=requestAnimationFrame(glide)
  }
  function paint(x){
   if(state.x===x)return;
@@ -401,7 +459,7 @@ function trackDrag(e){
   const at=id==='a'?lo:id==='b'?hi:clamp(timeAt(x),lo,hi);
   state.at=at;
   if(!id)head.hidden=Math.min(at-lo,hi-at)*unit<=1;
-  follow(at*unit);
+  render(at*unit);
   queueReadout(state,v)
  }
  // Some hosts expose raw updates but dispatch only ordinary pointer moves.
@@ -416,21 +474,7 @@ function trackDrag(e){
  bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=p=>{
   if(p.pointerId!==e.pointerId||scrub!==state)return;
   if(p.type==='pointerup')paint(p.clientX);
-  const at=clamp(id?original:timeAt(state.x),lo,hi);
-  render(target);
-  stopScrub();
-  if(id)rangeLabels(at);
-  if(!id)playAnchor=at;
-  else if(playAnchor!==null)playAnchor=clamp(playAnchor,lo,hi);
-  selectedAt=at;
-  // Always commit the final pointer position, even while a preview seek is pending.
-  if(v.seeking||Math.abs(v.currentTime-at)>.0001)v.currentTime=at;
-  if(id)head.hidden=!selected||at<=lo||at>=hi;
-  position(at);showControls();
-  if(resume&&at<hi){
-   if(v.paused)play();
-   else{selectedAt=null;tickPlayback(v)}
-  }else if(!v.paused)v.pause()
+  finishTrack(state,v,timeAt(state.x))
  };
  paint(e.clientX)
 }
@@ -474,7 +518,7 @@ function moveCrop(e){
 }
 function progress(val){
  if(!clip)return;exporting=val!==null;showControls();
- if(exporting)stopStrip();
+ if(exporting){hideNativeStrip();stopStrip()}
  $('.ratio').hidden=exporting||!editing;
  $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
  $('#crop').hidden=exporting||!editing;
@@ -515,7 +559,7 @@ window.addEventListener('keydown',e=>{
 },true);
 let resizeTimer;
 window.addEventListener('resize',()=>{
- layoutCrop();
+ hideNativeStrip();scheduleStrip();layoutCrop();
  clearTimeout(resizeTimer);
  if(editing)resizeTimer=setTimeout(refreshStrip,140)
 });

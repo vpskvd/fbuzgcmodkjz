@@ -1,3 +1,7 @@
+# Retracement 1.4.11
+
+A native WinForms child control now owns the filmstrip while editing. As in Instant Replay v1.2.3 (80191f3, MainWindow.xaml.cs), pointer movement directly sets the grip position. Only video preview messages are throttled. WebView uses a direct-position fallback during loading and popups. The 34 ms easing has been removed. MediaComposition prepares the native thumbnail sheet from the indexed clip. Files changed include TrimStrip.cs, Program.cs, Bridge.cs, player.js, studio.js, the project version and tests/Ui.cs. Release and setup built, 74 Rust tests passed. The focused --grips QA run exercised 100 individual pixels per grip in a 1080p fixture, checked the player times and native fullscreen activation. Physical pointer latency during a game and the complete UI regression pass remain unverified.
+
 # Retracement 1.4.10
 
 Windows x64, .NET 10, WebView2 and Rust. Both trim grips and the seek line follow the pointer immediately over large distances. The final fraction of a physical pixel interpolates over 34 ms. The grip, selection and mask use the same floating-point position. Release cancels interpolation and applies the exact timestamp. During a drag, native preview replaces the filtered canvas. The crop corners use inset arcs. The shell moves the alpha fringe and host in a single position batch. Tray hover rows are inset. A single option gets a highlight and lists persist across focus loss for screen snipping. Player and toolbar glyphs now use the same licensed Font Awesome Free 6.7.2 paths as navigation.

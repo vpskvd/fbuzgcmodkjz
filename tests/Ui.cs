@@ -106,6 +106,23 @@ internal sealed partial class Shell{
                 Checks.Log(name+" "+await Js("JSON.stringify([innerWidth,innerHeight,document.querySelector('main').scrollWidth,document.querySelector('main').scrollHeight,$$('.control>span:first-child,.navgroup button,.setting button,.toolbar button,.control button,.segments button,.field>.trim,.strip button').filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.textContent),errors])"));
             }
             await Js("document.getAnimations().forEach(x=>x.finish())");
+            if(Environment.GetCommandLineArgs().Contains("--grips")){
+                await Wait("clips.length>0");
+                await Js("player(clips[0],true);video.muted=true");
+                await Wait("editing&&video.duration>0&&stripVideo===null&&nativeShown");
+                for(int n=0;n<150&&!trimStrip.Visible;n++)await Task.Delay(50);
+                if(!trimStrip.Visible)throw new Exception("Native timeline unavailable");
+                trimStrip.ProbeDrag(true);await Wait("lo>0&&!scrub");
+                trimStrip.ProbeDrag(false);await Wait("hi<video.duration&&!scrub");
+                Checks.Log("PASS native grips "+await Js("JSON.stringify([lo,hi,stripSerial,errors])"));
+                await Js("send('full')");
+                await Wait("full&&nativeShown&&stripVideo===null&&stripWidth>700");
+                for(int n=0;n<150&&(!trimStrip.Visible||trimStrip.Width<700);n++)await Task.Delay(50);
+                if(!trimStrip.Visible||trimStrip.Width<700)throw new Exception("Fullscreen native timeline unavailable");
+                Checks.Log("PASS native fullscreen "+trimStrip.Width);
+                await Js("send('exitFull')");await Wait("!full");
+                Checks.Log("UI DONE");return;
+            }
             await Snap("home");
             if(!small){
                 await Wait("innerWidth===800&&innerHeight===638&&$('main').scrollHeight===$('main').clientHeight&&$('.sourceGroup').offsetWidth===124");
@@ -499,6 +516,15 @@ internal sealed partial class Shell{
                 await Wait("$('#from').value===lo.toFixed(2)&&$('#to').value===hi.toFixed(2)&&originalRange[0]===lo&&originalRange[1]===hi");
                 Checks.Log("PASS empty trim fields restore both boundaries");
                 await Snap("editor");
+                await Js("window.beforeNative=lo;resetEdit();setAspect(1)");
+                for(int n=0;n<100&&!trimStrip.Visible;n++)await Task.Delay(50);
+                if(!trimStrip.Visible||Controls.GetChildIndex(trimStrip)!=0)throw new Exception("Missing native strip "+await Js("JSON.stringify([nativeShown,stripKey,stripReady,errors])"));
+                trimStrip.ProbeDrag(true);
+                await Wait("!scrub&&lo>0&&stripSerial===1&&Math.abs(lo*stripWidth/video.duration-100)<1.1");
+                trimStrip.ProbeDrag(false);
+                await Wait("!scrub&&stripSerial===2&&Math.abs((1-hi/video.duration)*stripWidth-100)<1.1");
+                await Js("resetEdit();setAspect(1);trim(true,beforeNative)");
+                Checks.Log("PASS native grip capture, 100 single-pixel steps per side and end times");
                 await Wait("$$('#crop i svg path').length===4&&$$('#crop i svg').every(n=>n.clientWidth===22)");
                 await Wait("$('#head').hidden&&$('#a').offsetWidth===8&&$('[data-do=export]').innerText==='Save'");
                 Checks.Log("PASS no marker on editor entry or trim");
@@ -584,7 +610,7 @@ internal sealed partial class Shell{
                 await Wait("!$('#head').hidden");
                 await Js("$('[data-do=resetEdit]').click()");
                 await Wait("$('#head').hidden&&lo===0&&hi===video.duration&&aspect===0&&$('#ratio').nextElementSibling.innerText==='Free'");
-                // Slow, whole-pixel pointer movement should produce intermediate
+                // Slow, whole-pixel pointer movement should produce exact
                 // visual positions without shifting the actual edit point.
                 foreach(var left in new[]{true,false}){
                     var sign=left?1:-1;var edgeAt=left?0d:1d;
@@ -597,12 +623,12 @@ internal sealed partial class Shell{
                     await Task.Delay(60);
                     var samples=await Js("(()=>{const a=slow[0][0];return [slow.length,new Set(slow.map(([p])=>Math.round((p-a)*100))).size,Math.max(...slow.map(s=>s[1])),slow.at(-1)[1]]})()");
                     Checks.Log("Slow grip "+(left?"left ":"right ")+samples);
-                    await Wait("new Set(slow.map(([x])=>Math.round(x*100))).size>12&&Math.max(...slow.map(s=>s[1]))<1.1&&slow.at(-1)[1]<.1");
+                    await Wait("new Set(slow.map(([x])=>Math.round(x*100))).size>=10&&Math.max(...slow.map(s=>s[1]))<.1&&slow.at(-1)[1]<.1");
                     await Mouse("mouseReleased",edgeAt+sign*12/track[2]);
                     await Wait("!scrub&&Math.abs((hi-lo)/video.duration*stripWidth-(stripWidth-12))<.1");
                     await Js("resetEdit()");
                 }
-                Checks.Log("PASS slow subpixel movement, cursor gap and exact release at both edges");
+                Checks.Log("PASS direct movement, cursor gap and exact release at both edges");
                 await Js("trim(true,.3);trim(false,.85);video.currentTime=.3;play()");
                 await Wait("!video.paused");
                 await Wait("video.paused&&Math.abs(video.currentTime-hi)<.03");

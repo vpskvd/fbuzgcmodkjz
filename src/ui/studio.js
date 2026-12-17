@@ -281,6 +281,7 @@ document.addEventListener('keydown',e=>{
 chrome.webview.addEventListener('message',e=>{
  const {type,data:d}=e.data;
  switch(type){
+ case 'trimDrag':nativeDrag(d);break;
  case 'trayType':prepareTray(d);break;
  case 'profile':{
   const fresh=!cfg;cfg=d.config;startup=d.startup;registered=d.registered;stars=d.stars;running=d.running;version=d.version;

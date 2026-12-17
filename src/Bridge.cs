@@ -32,7 +32,7 @@ internal sealed partial class Shell
                 await MessageFromPage(msg.RootElement.Clone());
             });
         };
-        core.ProcessFailed+=(_,e)=>{if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited){ready=false;core.Reload();}};
+        core.ProcessFailed+=(_,e)=>{if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited){ready=false;trimStrip.Clear();core.Reload();}};
         registered=Bind(config);
         core.Navigate(Ui);
     }
@@ -123,6 +123,9 @@ internal sealed partial class Shell
         string Str(string key)=>m.GetProperty(key).GetString()!;
         Clip Current()=>index.TryGetValue(Str("id"),out var c)?c:throw new IOException("Clip unavailable. Refresh the library.");
         switch(op){
+            case "trimHide":trimStrip.Clear();break;
+            case "trimShow":if(index.TryGetValue(Str("id"),out var trimClip))await trimStrip.LayoutStrip(m,web,trimClip);break;
+            case "trimSync":trimStrip.Sync(m);break;
             case "ready":
                 ready=true;MemoryTarget();Snapshot();Map();
                 if(Visible&&Opacity<1&&!animating)Transition(Destination.Studio);

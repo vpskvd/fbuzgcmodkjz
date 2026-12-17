@@ -82,6 +82,7 @@ internal sealed partial class Shell:Form
             return p;
         }
     }
+    readonly TrimStrip trimStrip=new();
     bool inMove;
     public Shell(bool background){
         Text="Retracement";Icon=normal; BackColor=web.DefaultBackgroundColor;
@@ -90,6 +91,9 @@ internal sealed partial class Shell:Form
         StartPosition=FormStartPosition.CenterScreen;
         MaximizeBox=false;
         Controls.Add(web);
+        Controls.Add(trimStrip);
+        trimStrip.Notify=data=>Send("trimDrag",data);
+        web.Resize+=(_,_)=>trimStrip.Clear();
         FitMenu();
         if(Environment.GetCommandLineArgs().Contains("--right")){
             var a=Screen.PrimaryScreen!.WorkingArea;
