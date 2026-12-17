@@ -18,8 +18,8 @@ foreach($folder in @('src')){
 }
 Get-ChildItem tools -File | Where-Object Name -In 'build.ps1','setup.iss','source.ps1','check.ps1','check-update.ps1','icon.ps1','icons.cjs','sdk.ps1' | Copy-Item -Destination "$stage\tools"
 Get-ChildItem docs -File | Where-Object Name -In 'PARITY.md','REFERENCE.md','SETTINGS.md','PROGRESS.md','REPORT-1.4.md','history.txt','reference-tree.txt' | Copy-Item -Destination "$stage\docs"
-if(Test-Path 'docs\evidence'){Get-ChildItem docs\evidence -File -Filter '*153*' | Copy-Item -Destination "$stage\docs\evidence"}
-if(Test-Path 'docs\screens\v1.5.3'){Copy-Item -Recurse 'docs\screens\v1.5.3' "$stage\docs\screens"}
+if(Test-Path 'docs\evidence'){Get-ChildItem docs\evidence -File -Filter '*154*' | Copy-Item -Destination "$stage\docs\evidence"}
+if(Test-Path 'docs\screens\v1.5.4'){Copy-Item -Recurse 'docs\screens\v1.5.4' "$stage\docs\screens"}
 Copy-Item -LiteralPath '.gitignore','README.md','Run.cmd' -Destination $stage
 $target=Split-Path (Join-Path $root ((Get-Content Run.cmd |Select-Object -Last 1).Split('%~dp0',[StringSplitOptions]::None)[1].TrimEnd('"')))
 $target=Split-Path $target

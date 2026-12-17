@@ -15,7 +15,7 @@ function player(c,edit){
   '<time id="elapsed">00:00</time><input type="range" min="0" max="1" step="0.001" value="0" id="seek" aria-label="Position"><time id="total">--:--</time>'+
   '<div class="ratio bar" hidden>'+ratio+'</div>'+
   ib('mute','sound','Mute or unmute')+'<input type="range" id="volume" min="0" max="1" step="0.01" aria-label="Volume">'+speed+ib('full','expand','Full screen')+'</div>'+
-  '<div id="edit" hidden><div class="track"><div class="frames"><canvas aria-hidden="true"></canvas><div class="film-mask"></div><div class="film-mask end"></div><div id="band"></div></div><div id="head" hidden></div><button id="a" aria-label="Start of selection"></button><button id="b" aria-label="End of selection"></button></div>'+
+  '<div id="edit" hidden><div class="track"><div class="frames"><div id="band"></div></div><div id="head" hidden></div><button id="a" aria-label="Start of selection"></button><button id="b" aria-label="End of selection"></button></div>'+
   '<div class="rangeTime"><div class="bounds">'+seconds('from','Start',0)+seconds('to','End',.15)+'</div><span class="duration">Duration <time id="length" aria-label="Selection duration"></time></span>'+ib('resetEdit','undo','Reset trim and crop')+'</div></div>'+
   '<div class="row" id="task" hidden><progress class="grow" max="100"></progress><span id="pct"></span>'+btn('cancel','Cancel')+'</div></div>';
  const v=video=$('video');playAnchor=selectedAt=seekTarget=null;stripLayout.observe($('.track'));movieActions();refreshFull();
@@ -193,7 +193,7 @@ function play(){
 }
 function closePlayer(){
  hideNativeStrip();stripReady=false;
- stopScrub();releasePreview?.();releasePreview=null;stripLayout.disconnect();selectedAt=seekTarget=null;stopStrip();cancelAnimationFrame(playbackFrame);
+ stopScrub();releasePreview?.();releasePreview=null;stripLayout.disconnect();selectedAt=seekTarget=null;cancelAnimationFrame(playbackFrame);
  if(full)send('exitFull');full=false;
  if(video){const old=video;video=null;old.pause();old.removeAttribute('src');old.load()}
  clip=null;editing=false;clearTimeout(idleTimer);document.body.classList.remove('idle','full','watching')
@@ -206,10 +206,10 @@ function editMode(on){
  $('.ratio').hidden=!on;
  $('#seek').hidden=on;showControls();refreshFull();
  $('#total').textContent=time(video.duration,on);
- if(on){resetEdit();buildStrip()}else{stopStrip();resolution()}
+ if(on){resetEdit();buildStrip()}else{;resolution()}
  movieActions();position()
 }
-// Windows owns the active filmstrip. Keep a DOM fallback for loading, popups
+// Windows owns the active timeline. Keep a DOM fallback for loading, popups
 // and unavailable native surfaces, with the same selection and time model.
 let stripEpoch=0,stripSerial=0,nativeShown=false,stripJob=0,stripKey='',stripReady=false,lastSync='';
 function hideNativeStrip(){
@@ -237,14 +237,14 @@ function scheduleStrip(){
   if(!editing||exporting||!video?.duration||!stripReady||$('dialog[open],#choices:not([hidden]),#pop:not([hidden])')){hideNativeStrip();return}
   const area=$('.frames').getBoundingClientRect(),scale=devicePixelRatio,css=getComputedStyle(document.documentElement);
   const x=Math.round(area.left*scale),y=Math.round(area.top*scale),width=Math.round(area.right*scale)-x,height=Math.round(area.bottom*scale)-y;
-  const [surface,accent,hot,ink]=['--surface','--accent','--accent-hover','--ink'].map(k=>css.getPropertyValue(k).trim());
+  const [surface,accent,hot,ink,track]=['--surface','--accent','--accent-hover','--ink','--track'].map(k=>css.getPropertyValue(k).trim());
   const key=[x,y,width,height,scale,surface].join(',');
   if(nativeShown&&stripKey===key)return;
   if(!width||!height)return;
   if(scrub)return;
   measureStrip();drawBounds();
   stripKey=key;stripSerial=0;stripEpoch++;nativeShown=true;
-  send('trimShow',{...stripState(),x,y,width,height,scale,surface,accent,hot,ink,minimum:.15/video.duration,id:clip.id})
+  send('trimShow',{...stripState(),x,y,width,height,scale,surface,accent,hot,ink,track,minimum:.15/video.duration,id:clip.id})
  })
 }
 const stripObserver=new MutationObserver(()=>{if(editing)scheduleStrip()});
@@ -252,12 +252,6 @@ for(const el of [$('dialog'),$('#choices'),$('#pop'),document.documentElement])
  stripObserver.observe(el,{attributes:true,attributeFilter:['open','hidden','data-tone']});
 function nativeDrag(d){
  if(!video||!editing||exporting||d.epoch!==stripEpoch||(!nativeShown&&!scrub?.native))return;
- if(d.phase==='sheet'){if(nativeShown)sheetImage(d);return}
- if(d.phase==='fallback'){
-  if(nativeShown&&!scrub)fallbackStrip(video);
-  else if(scrub?.native)scrub.fallback=true;
-  return
- }
  const v=video;
  if(d.phase==='begin'){
   if(scrub)return;
@@ -282,8 +276,7 @@ function nativeDrag(d){
  $('.trim-stamp').textContent=time(at,true);
  if(d.phase!=='end'){state.pending=at;flushPreview(v);return}
  finishTrack(state,v,at);
- if(state.fallback)fallbackStrip(v);
- else{scheduleStrip();syncNativeStrip()}
+ scheduleStrip();syncNativeStrip()
 }
 function finishTrack(state,v,target){
  const {id,selected,resume,original}=state;
@@ -301,61 +294,7 @@ function finishTrack(state,v,target){
   else{selectedAt=null;tickPlayback(v)}
  }else if(!v.paused)v.pause()
 }
-let stripVideo=null,stripImage=null;
-function buildStrip(){
- stopStrip();
- stripReady=true;
- scheduleStrip()
-}
-function sheetImage(d){
- const canvas=$('.frames canvas');
- const image=stripImage=new Image();
- image.onload=()=>{
-  if(stripImage!==image||d.epoch!==stripEpoch||!canvas.isConnected)return;
-  stripImage=null;
-  canvas.width=image.width;canvas.height=image.height;
-  canvas.getContext('2d',{alpha:false}).drawImage(image,0,0);
-  canvas.dataset.frames=String(d.frames);canvas.classList.add('ready')
- };
- image.src='data:image/png;base64,'+d.image
-}
-function stopStrip(){
- stripImage=null;
- const decoder=stripVideo;if(!decoder)return;
- stripVideo=null;decoder.onseeked=decoder.onloadedmetadata=decoder.onerror=null;
- decoder.removeAttribute('src');decoder.load()
-}
-// A separate muted decoder seeks through the source without disturbing playback.
-// The strip is a single small bitmap. Only one seek can be outstanding.
-function fallbackStrip(source){
- hideNativeStrip();stripReady=false;
- stopStrip();
- const canvas=$('.frames canvas');
- const ctx=canvas.getContext('2d',{alpha:false});
- if(!ctx||!source.videoWidth||!canvas.clientHeight)return;
- const count=clamp(Math.round(canvas.clientWidth/Math.max(1,canvas.clientHeight)/1.5),7,15),h=Math.ceil(canvas.clientHeight*Math.max(2,devicePixelRatio)),w=Math.max(1,Math.round(h*canvas.clientWidth/Math.max(1,canvas.clientHeight)/count)),scale=Math.max(w/source.videoWidth,h/source.videoHeight);
- canvas.classList.remove('ready');delete canvas.dataset.frames;
- canvas.width=w*count;canvas.height=h;ctx.imageSmoothingQuality='high';
- const dw=source.videoWidth*scale,dh=source.videoHeight*scale;
- const decoder=stripVideo=document.createElement('video');
- let i=0;
- function seek(){
-  if(stripVideo!==decoder||!canvas.isConnected)return;
-  decoder.currentTime=source.duration*(i+.5)/count
- }
- decoder.muted=true;decoder.preload='metadata';
- decoder.onloadedmetadata=seek;
- decoder.onerror=()=>{if(stripVideo===decoder)stopStrip()};
- decoder.onseeked=()=>{
-  if(stripVideo!==decoder||video!==source)return;
-  ctx.save();ctx.beginPath();ctx.rect(i*w,0,w,h);ctx.clip();
-  ctx.drawImage(decoder,i*w+(w-dw)/2,(h-dh)/2,dw,dh);ctx.restore();
-  canvas.dataset.frames=String(++i);
-  if(i===count){canvas.classList.add('ready');stopStrip()}
-  else seek()
- };
- decoder.src=source.currentSrc||source.src
-}
+function buildStrip(){stripReady=true;scheduleStrip()}
 function resetEdit(){playAnchor=selectedAt=null;lo=0;hi=video.duration;$('#ratio').value=0;syncChoice($('#ratio'));setAspect(0);rangeUI()}
 let stripWidth=0,stripGrip=0;
 const stripLayout=new ResizeObserver(()=>requestAnimationFrame(()=>{
@@ -373,8 +312,8 @@ function drawBounds(){
  $('#a').style.transform='translate3d('+x+'px,0,0)';
  $('#b').style.transform='translate3d('+y+'px,0,0)';
  $('#band').style.transform='translate3d('+(x+stripGrip)+'px,0,0) scaleX('+((y-x)/w)+')';
- $('.film-mask').style.transform='scaleX('+((x+stripGrip)/w)+')';
- $('.film-mask.end').style.transform='scaleX('+((stripWidth-y+stripGrip)/w)+')'
+
+
 }
 function rangeUI(at=video.currentTime,hide=true){
  if(hide)$('#head').hidden=true;
@@ -444,8 +383,8 @@ function trackDrag(e){
  const id=['a','b'].includes(e.target.id)?(Math.abs(t0-lo)<Math.abs(t0-hi)?'a':'b'):'';
  const initial=id==='a'?lo:hi,original=selectedAt??v.currentTime,selected=!head.hidden;
  const state=scrub={bar,id,stamp,frame:0,timer:0,original,selected,resume,pending:null,x:null,at:0};
- // Cache the moving layers. The opposite mask and grip are stationary.
- const grip=id&&$('#'+id).style,mask=id&&$(id==='a'?'.film-mask':'.film-mask.end').style,band=$('#band').style;
+ // Cache the moving layers. The opposite grip is stationary.
+ const grip=id&&$('#'+id).style,band=$('#band').style;
  const width=stripWidth+2*stripGrip,unit=stripWidth/v.duration;
  const fixed=(id==='a'?hi:lo)*unit;
  if(id)head.hidden=true;
@@ -457,7 +396,7 @@ function trackDrag(e){
   if(!id){head.style.transform='translate3d('+(px-1)+'px,0,0)';return}
   const left=id==='a'?px:fixed;
   grip.transform='translate3d('+px+'px,0,0)';
-  mask.transform='scaleX('+(((id==='a'?px:stripWidth-px)+stripGrip)/width)+')';
+
   band.transform='translate3d('+(left+stripGrip)+'px,0,0) scaleX('+(Math.abs(fixed-px)/width)+')'
  }
  function paint(x){
@@ -510,8 +449,13 @@ function adjust(b,side,dx,dy){
  else{
   const west=side.includes('w'),north=side.includes('n'),x=b.x+(west?b.width:0),y=b.y+(north?b.height:0);
   let mx=west?x:W-x,my=north?y:H-y;
-  let w=clamp(b.width+dx*(west?-1:1),16,mx),h=clamp(b.height+dy*(north?-1:1),16,my);
-  if(aspect){w=clamp(Math.abs(dx)>=Math.abs(dy)?w:h*aspect,Math.max(16,16*aspect),Math.min(mx,my*aspect));h=w/aspect}
+  const min=Math.max(16,Math.ceil(40/scaleVideo()));
+  let w=clamp(b.width+dx*(west?-1:1),Math.min(min,mx),mx),h=clamp(b.height+dy*(north?-1:1),Math.min(min,my),my);
+  if(aspect){
+   const upper=Math.min(mx,my*aspect);
+   w=clamp(Math.abs(dx)>=Math.abs(dy)?w:h*aspect,Math.min(upper,Math.max(min,min*aspect)),upper);
+   h=w/aspect
+  }
   crop={x:west?x-w:x,y:north?y-h:y,width:w,height:h}
  }
  layoutCrop()
@@ -528,7 +472,7 @@ function moveCrop(e){
 }
 function progress(val){
  if(!clip)return;exporting=val!==null;showControls();
- if(exporting){hideNativeStrip();stopStrip()}
+ if(exporting){hideNativeStrip()}
  $('.ratio').hidden=exporting||!editing;
  $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
  $('#crop').hidden=exporting||!editing;video?.fitStage?.();

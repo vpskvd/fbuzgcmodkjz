@@ -113,7 +113,7 @@ internal sealed partial class Shell{
                     await Wait("video.readyState>=2&&!video.paused");
                     foreach(var layout in new[]{"window","full","edit"}){
                         if(layout=="full"){await Js("send('full')");await Wait("full");}
-                        if(layout=="edit"){await Js("send('exitFull')");await Wait("!full");await Js("editMode(true)");await Wait("!!$('.frames canvas.ready')");}
+                        if(layout=="edit"){await Js("send('exitFull')");await Wait("!full");await Js("editMode(true)");await Wait("stripReady");}
                         await Js("video.pause();video.currentTime=0");
                         await Wait("!video.seeking&&video.readyState>=2");
                         await Task.Delay(350);
@@ -129,10 +129,10 @@ internal sealed partial class Shell{
                 await Wait("clips.length>0");
                 if(small)await Js("change('theme','light')");
                 await Js("player(clips[0],true);video.muted=true");
-                await Wait("editing&&video.duration>0&&stripVideo===null&&nativeShown");
+                await Wait("editing&&video.duration>0&&nativeShown");
                 for(int n=0;n<150&&!trimStrip.Visible;n++)await Task.Delay(50);
                 if(!trimStrip.Visible)throw new Exception("Native timeline unavailable");
-                await Wait("getComputedStyle($('.frames')).borderRadius==='4px'&&getComputedStyle($('#a')).borderTopLeftRadius==='4px'&&getComputedStyle($('#b')).borderTopRightRadius==='4px'");
+                await Wait("getComputedStyle($('.frames')).borderRadius==='4px'&&getComputedStyle($('#a')).borderTopLeftRadius==='3px'&&getComputedStyle($('#b')).borderTopRightRadius==='3px'");
                 Checks.Log("PASS matching 4 px film and grip radii "+trimStrip.BackColor);
                 trimStrip.ProbeDrag(true);await Wait("lo>0&&!scrub");
                 trimStrip.ProbeDrag(false);await Wait("hi<video.duration&&!scrub");
@@ -140,7 +140,7 @@ internal sealed partial class Shell{
                 await Wait("!scrub&&video.paused&&!video.seeking&&Math.abs((video.currentTime/video.duration-.5)*stripWidth-60)<1.1");
                 Checks.Log("PASS native grips "+await Js("JSON.stringify([lo,hi,stripSerial,errors])"));
                 await Js("send('full')");
-                await Wait("full&&nativeShown&&stripVideo===null&&stripWidth>700");
+                await Wait("full&&nativeShown&&stripWidth>700");
                 for(int n=0;n<150&&(!trimStrip.Visible||trimStrip.Width<700);n++)await Task.Delay(50);
                 if(!trimStrip.Visible||trimStrip.Width<700)throw new Exception("Fullscreen native timeline unavailable");
                 await Js("resetEdit();window.inFullSurface=video.getBoundingClientRect().toJSON()");
@@ -551,7 +551,7 @@ internal sealed partial class Shell{
                 if(Bounds!=normal||Region==null||this.edge?.Visible!=true)throw new Exception("Window not restored");
                 Checks.Log("PASS full + return");}
                 await Js("$('[data-do=beginEdit]').click();$('#ratio').nextElementSibling.click();$('#choices [data-index=\"4\"]').click();trim(true,.3)");
-                await Wait("Number($('.frames canvas.ready')?.dataset.frames)===Math.round($('.frames').clientWidth/$('.frames').clientHeight/1.5)&&stripVideo===null&&$('#seek').hidden&&$('#edit').offsetHeight>0");
+                await Wait("$('#band').offsetHeight===6&&!$('.frames canvas')&&$('#seek').hidden&&$('#edit').offsetHeight>0");
                 await Wait("!!$('#ratio').nextElementSibling.offsetWidth&&aspect===1&&$('#ratio').nextElementSibling.innerText==='1:1'");
                 await Js("window.originalRange=[lo,hi];typeNumber($('#from'),'');typeNumber($('#to'),'')");
                 await Wait("$('#from').value===lo.toFixed(2)&&$('#to').value===hi.toFixed(2)&&originalRange[0]===lo&&originalRange[1]===hi");
@@ -578,10 +578,10 @@ internal sealed partial class Shell{
                 await Js("window.origCrop=JSON.stringify(crop);window.origVideo=video;$('#crop').classList.add('moving');$('[data-do=full]').click()");
                 await Wait("full&&!$(\u0027#rail\u0027).offsetWidth&&innerWidth>800&&$('#crop').offsetWidth>0&&editing&&$('.movie-head').getBoundingClientRect().bottom<=$('.stage').getBoundingClientRect().top&&$('.stage').getBoundingClientRect().bottom<=$('.deck').getBoundingClientRect().top");
                 if(Region!=null)throw new Exception("Fullscreen region");
-                await Wait("$('.frames canvas.ready')?.dataset.frames>9&&stripVideo===null");
+                await Wait("stripReady&&$('#a').offsetHeight===18");
                 await Wait("$('.film-title h2').clientWidth>0&&$('.film-title small').getBoundingClientRect().right<=$('.film-title').getBoundingClientRect().right");
                 await Task.Delay(2100);
-                await Wait("!document.body.classList.contains('idle')&&getComputedStyle($('#crop')).borderRadius==='11px'&&getComputedStyle($('.stage')).borderRadius==='11px'");
+                await Wait("!document.body.classList.contains('idle')&&getComputedStyle($('#crop')).borderRadius.includes('11px')&&getComputedStyle($('.stage')).borderRadius==='11px'");
                 await Snap("fullEdit");
                 Checks.Log("Full screen source and displayed pixels "+await Js("JSON.stringify([video.videoWidth,video.videoHeight,video.clientWidth*devicePixelRatio,video.clientHeight*devicePixelRatio])"));
                 await Wait("$('.track').offsetHeight<=50");
@@ -608,7 +608,7 @@ internal sealed partial class Shell{
                 }
                 await Mouse("mousePressed",.5);await Mouse("mouseReleased",.5);
                 await Wait("video.paused&&Math.abs(video.currentTime/video.duration-.5)<.01&&!$('#head').hidden");
-                await Wait("$('#a').offsetHeight===$('#head').offsetHeight+2&&$('#b').offsetHeight===$('#head').offsetHeight+2&&$('#head').offsetWidth===2&&getComputedStyle($('#head')).backgroundColor===getComputedStyle($('#a')).backgroundColor");
+                await Wait("$('#a').offsetHeight===$('#head').offsetHeight-4&&$('#b').offsetHeight===$('#head').offsetHeight-4&&$('#head').offsetWidth===2&&getComputedStyle($('#head')).backgroundColor===getComputedStyle($('#a')).backgroundColor");
                 await Snap("frameSelected");
                 await Js("play()");
                 await Wait("!video.paused&&!$('#head').hidden&&video.currentTime>=video.duration*.49&&video.currentTime<video.duration*.7");

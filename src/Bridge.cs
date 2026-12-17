@@ -124,7 +124,7 @@ internal sealed partial class Shell
         Clip Current()=>index.TryGetValue(Str("id"),out var c)?c:throw new IOException("Clip unavailable. Refresh the library.");
         switch(op){
             case "trimHide":trimStrip.Clear();break;
-            case "trimShow":if(index.TryGetValue(Str("id"),out var trimClip))await trimStrip.LayoutStrip(m,web,trimClip);break;
+            case "trimShow":trimStrip.LayoutStrip(m,web);break;
             case "trimSync":trimStrip.Sync(m);break;
             case "ready":
                 ready=true;MemoryTarget();Snapshot();Map();
