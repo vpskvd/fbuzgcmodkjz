@@ -10,7 +10,7 @@ function player(c,edit){
  $('#view').classList.remove('library-view');
  $('#view').innerHTML=
   '<div class="movie-head split">'+title+'<div class="bar" id="movieActions"></div></div>'+
-  '<div class="viewport"><div class="stage"><video playsinline preload="auto"></video><canvas class="preview-frame" hidden aria-hidden="true"></canvas><div id="crop" hidden tabindex="0" role="group" aria-label="Crop area. Arrow keys move, Shift plus arrow keys resize.">'+cropMarks+'</div><span class="trim-stamp" aria-hidden="true"></span><div id="playerError">Opening video…</div></div></div>'+
+  '<div class="viewport"><div class="stage"><video playsinline preload="auto"></video><div id="crop" hidden tabindex="0" role="group" aria-label="Crop area. Arrow keys move, Shift plus arrow keys resize.">'+cropMarks+'</div><span class="trim-stamp" aria-hidden="true"></span><div id="playerError">Opening video…</div></div></div>'+
   '<div class="deck surface"><div class="playerbar">'+ib('play','play','Play or pause','primary')+
   '<time id="elapsed">00:00</time><input type="range" min="0" max="1" step="0.001" value="0" id="seek" aria-label="Position"><time id="total">--:--</time>'+
   '<div class="ratio bar" hidden>'+ratio+'</div>'+
@@ -29,12 +29,19 @@ function player(c,edit){
   movieActions();if(edit)editMode(true);
  };
  v.onerror=()=>{if(v===video){$('#playerError').hidden=false;$('#playerError').textContent='Could not open MP4. Check the codec and file permissions.';movieActions()}};
- v.ontimeupdate=()=>{if(video===v&&!scrub)position()};
+ v.ontimeupdate=()=>{if(video===v&&v.paused&&!scrub)position()};
+ // Consume a requested time once. Playback advancing after a completed seek
+ // must never cause a second seek to the same point while the thumb is held.
+ let queuedSeek=false;
+ function seekOnce(){
+  if(!queuedSeek||seekTarget===null||v.seeking)return;
+  queuedSeek=false;
+  if(Math.abs(v.currentTime-seekTarget)>.001)v.currentTime=seekTarget
+ }
  v.onseeked=()=>{
   if(video!==v)return;
   if(scrub)flushPreview(v);
-  else if(seekTarget===null)redrawPreview?.();
-  else if(seekTarget!==null&&!v.seeking&&Math.abs(v.currentTime-seekTarget)>.001)v.currentTime=seekTarget
+  else seekOnce()
  };
  v.onpause=v.onplay=()=>{if(v===video){$('[data-do=play]').innerHTML=icon(v.paused?'play':'pause',true);showControls();tickPlayback(v)}};
  v.onclick=play;$('.stage').ondblclick=e=>{if(!e.target.matches('i')&&!exporting)send('full')};
@@ -46,10 +53,11 @@ function player(c,edit){
   if(!v.readyState)return;
   seekTarget=+e.target.value;
   position(seekTarget);
-  if(!v.seeking)v.currentTime=seekTarget
+  queuedSeek=true;seekOnce()
  };
  $('#seek').onchange=()=>{
-  if(seekTarget!==null){v.currentTime=seekTarget;seekTarget=null}
+  if(seekTarget!==null&&Math.abs(v.currentTime-seekTarget)>.001)v.currentTime=seekTarget;
+  queuedSeek=false;seekTarget=null
  };
  $('#rate').onchange=e=>v.playbackRate=+e.target.value;
  $('#ratio').onchange=e=>setAspect(+e.target.value);
@@ -61,84 +69,31 @@ function player(c,edit){
  v.src=c.url;
  if(!edit)v.play().catch(()=>{});
 }
-// Windowed playback can shrink the source by 3-6x. Reduce in two filtered
-// passes to suppress line shimmer. Fullscreen viewing uses native video.
-let releasePreview,redrawPreview;
+// Use the same compositor-backed surface for every frame, including seeks.
+// Only an explicit secondary-button hold changes the presentation size.
+let releasePreview;
 function previewSurface(v){
- const out=$('.preview-frame'),stage=$('.stage');
- let detail=null;
- if(!v.requestVideoFrameCallback)return;
- const mid=document.createElement('canvas');
- let a,b,job=0,stopped=false;
- let resizeFrame=0;
- const observer=new ResizeObserver(()=>{
-  cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(resize)
- });
- function resize(){
-  if(stopped)return;
-  detail=null;stage.classList.remove('inspect');
-  const ratio=devicePixelRatio;
-  const w=Math.round(v.clientWidth*ratio),h=Math.round(v.clientHeight*ratio);
-  out.hidden=true;
-  if(stopped||full&&!editing||!w||!h||v.videoWidth<=w*1.01){
-   if(job)v.cancelVideoFrameCallback(job);
-   job=0;return
-  }
-  out.width=w;out.height=h;
-  mid.width=Math.min(w*2,v.videoWidth);mid.height=Math.min(h*2,v.videoHeight);
-  a=mid.getContext('2d',{alpha:false});b=out.getContext('2d',{alpha:false});
-  if(!a||!b)return;
-  a.imageSmoothingQuality=b.imageSmoothingQuality='high';
-  draw();queueFrame()
- }
- function draw(){
-  if(scrub)return;
-  if(!a||!b||full&&!editing||v.readyState<2||v!==video||stopped)return;
-  if(detail){
-   b.drawImage(v,detail.x,detail.y,out.width,out.height,0,0,out.width,out.height)
-  }else if(mid.width<v.videoWidth){
-   a.drawImage(v,0,0,mid.width,mid.height);
-   b.drawImage(mid,0,0,out.width,out.height)
-  }else b.drawImage(v,0,0,out.width,out.height);
-  out.hidden=false
- }
- function queueFrame(){
-  if(!job&&!stopped&&(!full||editing))job=v.requestVideoFrameCallback(()=>{
-   job=0;
-   if(v!==video||stopped||full&&!editing)return;
-   draw();queueFrame()
-  })
- }
- // Hold the secondary button to inspect unscaled pixels without changing crop or playback.
+ const stage=$('.stage');
+ let box;
  function inspect(e){
-  const rect=stage.getBoundingClientRect();
-  detail={
-   x:Math.round(clamp((e.clientX-rect.x)*v.videoWidth/rect.width-out.width/2,0,v.videoWidth-out.width)),
-   y:Math.round(clamp((e.clientY-rect.y)*v.videoHeight/rect.height-out.height/2,0,v.videoHeight-out.height))
-  };
-  draw()
+  const w=v.videoWidth/devicePixelRatio,h=v.videoHeight/devicePixelRatio;
+  const offset=(p,size,source)=>Math.round(clamp(p*source/size-size/2,0,Math.max(0,source-size))*devicePixelRatio)/devicePixelRatio;
+  Object.assign(v.style,{width:w+'px',height:h+'px',left:-offset(e.clientX-box.x,box.width,w)+'px',top:-offset(e.clientY-box.y,box.height,h)+'px'})
  }
  function normal(){
-  if(!detail)return;
-  detail=null;stage.classList.remove('inspect');draw()
+  if(!box)return;
+  box=null;stage.classList.remove('inspect');v.removeAttribute('style')
  }
  stage.addEventListener('pointerdown',e=>{
-  if(e.button!==2||out.hidden||exporting)return;
+  if(e.button!==2||exporting||scrub||v.readyState<2||v.videoWidth<=stage.clientWidth*devicePixelRatio)return;
   e.preventDefault();e.stopPropagation();stage.setPointerCapture(e.pointerId);
-  stage.classList.add('inspect');inspect(e)
+  box=stage.getBoundingClientRect();stage.classList.add('inspect');inspect(e)
  },true);
- stage.onpointermove=e=>{if(detail)inspect(e)};
+ stage.onpointermove=e=>{if(box)inspect(e)};
  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=normal;
  stage.oncontextmenu=e=>e.preventDefault();
- window.addEventListener('blur',normal);
- redrawPreview=draw;
- observer.observe(v);
- v.addEventListener('loadeddata',resize);
- releasePreview=()=>{
-  redrawPreview=null;window.removeEventListener('blur',normal);stopped=true;cancelAnimationFrame(resizeFrame);observer.disconnect();v.removeEventListener('loadeddata',resize);
-  if(job)v.cancelVideoFrameCallback(job);
-  mid.width=out.width=0
- }
+ window.addEventListener('blur',normal);window.addEventListener('resize',normal);
+ releasePreview=()=>{normal();window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
 }
 function movieActions(){
  if(!clip)return;
@@ -205,6 +160,7 @@ function position(at=seekTarget??selectedAt??video.currentTime){
 function play(){
  if(!video||video.error||exporting||scrub)return;
  if(video.paused){
+  if(!editing)selectedAt=null;
   if(editing){
    const at=selectedAt??video.currentTime;
    const restart=playAnchor!==null&&playAnchor>=lo&&playAnchor<hi-.01?playAnchor:lo;
@@ -230,7 +186,7 @@ function editMode(on){
  $('.ratio').hidden=!on;
  $('#seek').hidden=on;showControls();refreshFull();
  $('#total').textContent=time(video.duration,on);
- if(on){resetEdit();buildStrip(video)}else{stopStrip();resolution()}
+ if(on){resetEdit();buildStrip()}else{stopStrip();resolution()}
  movieActions();position()
 }
 // Windows owns the active filmstrip. Keep a DOM fallback for loading, popups
@@ -263,7 +219,7 @@ function scheduleStrip(){
   const key=[x,y,width,height,scale,surface].join(',');
   if(nativeShown&&stripKey===key)return;
   if(!width||!height)return;
-  if(scrub){scheduleStrip();return}
+  if(scrub)return;
   stripKey=key;stripSerial=0;stripEpoch++;nativeShown=true;
   send('trimShow',{...stripState(),x,y,width,height,scale,surface,accent,hot,ink,minimum:.15/video.duration,id:clip.id})
  })
@@ -272,7 +228,9 @@ const stripObserver=new MutationObserver(()=>{if(editing)scheduleStrip()});
 for(const el of [$('dialog'),$('#choices'),$('#pop'),document.documentElement])
  stripObserver.observe(el,{attributes:true,attributeFilter:['open','hidden','data-tone']});
 function nativeDrag(d){
- if(!video||!editing||exporting||d.epoch!==stripEpoch)return;
+ if(!video||!editing||exporting||d.epoch!==stripEpoch||(!nativeShown&&!scrub?.native))return;
+ if(d.phase==='sheet'){if(nativeShown)sheetImage(d);return}
+ if(d.phase==='fallback'){if(nativeShown)fallbackStrip(video);return}
  const v=video;
  if(d.phase==='begin'){
   if(scrub)return;
@@ -282,7 +240,7 @@ function nativeDrag(d){
   scrub={native:true,id,bar,original:selectedAt??v.currentTime,resume:!v.paused,selected:!$('#head').hidden,frame:0,timer:0,pending:null};
   cancelAnimationFrame(playbackFrame);
   if(id)v.pause();
-  bar.dataset.drag=d.id;$('.stage').classList.add('scrubbing')
+  bar.dataset.drag=d.id
  }
  const state=scrub;
  if(!state?.native||stripSerial!==d.serial)return;
@@ -301,7 +259,7 @@ function finishTrack(state,v,target){
  if(!id)playAnchor=at;
  else if(playAnchor!==null)playAnchor=clamp(playAnchor,lo,hi);
  selectedAt=at;
- if(v.seeking||Math.abs(v.currentTime-at)>.0001)v.currentTime=at;
+ if(Math.abs(v.currentTime-at)>.0001)v.currentTime=at;
  if(id)$('#head').hidden=!selected||at<=lo||at>=hi;
  position(at);showControls();
  if(resume&&at<hi){
@@ -309,15 +267,33 @@ function finishTrack(state,v,target){
   else{selectedAt=null;tickPlayback(v)}
  }else if(!v.paused)v.pause()
 }
-let stripVideo;
+let stripVideo=null,stripImage=null;
+function buildStrip(){
+ stopStrip();
+ stripReady=true;
+ scheduleStrip()
+}
+function sheetImage(d){
+ const canvas=$('.frames canvas');
+ const image=stripImage=new Image();
+ image.onload=()=>{
+  if(stripImage!==image||d.epoch!==stripEpoch||!canvas.isConnected)return;
+  stripImage=null;
+  canvas.width=image.width;canvas.height=image.height;
+  canvas.getContext('2d',{alpha:false}).drawImage(image,0,0);
+  canvas.dataset.frames=String(d.frames);canvas.classList.add('ready')
+ };
+ image.src='data:image/png;base64,'+d.image
+}
 function stopStrip(){
+ stripImage=null;
  const decoder=stripVideo;if(!decoder)return;
  stripVideo=null;decoder.onseeked=decoder.onloadedmetadata=decoder.onerror=null;
  decoder.removeAttribute('src');decoder.load()
 }
 // A separate muted decoder seeks through the source without disturbing playback.
 // The strip is a single small bitmap. Only one seek can be outstanding.
-function buildStrip(source){
+function fallbackStrip(source){
  hideNativeStrip();stripReady=false;
  stopStrip();
  const canvas=$('.frames canvas');
@@ -341,7 +317,7 @@ function buildStrip(source){
   ctx.save();ctx.beginPath();ctx.rect(i*w,0,w,h);ctx.clip();
   ctx.drawImage(decoder,i*w+(w-dw)/2,(h-dh)/2,dw,dh);ctx.restore();
   canvas.dataset.frames=String(++i);
-  if(i===count){canvas.classList.add('ready');stopStrip();stripReady=true;scheduleStrip()}
+  if(i===count){canvas.classList.add('ready');stopStrip()}
   else seek()
  };
  decoder.src=source.currentSrc||source.src
@@ -422,11 +398,10 @@ function stopScrub(){
  cancelAnimationFrame(frame);clearTimeout(timer);
  bar.onpointerrawupdate=bar.onpointermove=bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=null;
  delete bar.dataset.drag;
- $('.stage')?.classList.remove('scrubbing');
- requestAnimationFrame(()=>{if(!scrub)redrawPreview?.()})
 }
 function trackDrag(e){
  if(!e.isPrimary||e.button!==0||!video.duration||exporting||scrub)return;
+ if(nativeShown)hideNativeStrip();
  const v=video,resume=!v.paused;
  cancelAnimationFrame(playbackFrame);
  const bar=$('.track'),box=measureStrip(),head=$('#head'),stamp=$('.trim-stamp');
@@ -439,7 +414,6 @@ function trackDrag(e){
  const grip=id&&$('#'+id).style,mask=id&&$(id==='a'?'.film-mask':'.film-mask.end').style,band=$('#band').style;
  const width=stripWidth+2*stripGrip,unit=stripWidth/v.duration;
  const fixed=(id==='a'?hi:lo)*unit;
- $('.stage').classList.add('scrubbing');
  if(id)head.hidden=true;
  const raw=window.isSecureContext&&'onpointerrawupdate' in window;
  if(resume&&id)v.pause();
@@ -474,7 +448,7 @@ function trackDrag(e){
  bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=p=>{
   if(p.pointerId!==e.pointerId||scrub!==state)return;
   if(p.type==='pointerup')paint(p.clientX);
-  finishTrack(state,v,timeAt(state.x))
+  finishTrack(state,v,timeAt(state.x));scheduleStrip()
  };
  paint(e.clientX)
 }
@@ -490,8 +464,10 @@ function evenCrop(){
 }
 function layoutCrop(){
  if(!video||!editing)return;
- const s=scaleVideo(),x=(video.clientWidth-video.videoWidth*s)/2,y=(video.clientHeight-video.videoHeight*s)/2;
- Object.assign($('#crop').style,{left:x+crop.x*s+'px',top:y+crop.y*s+'px',width:crop.width*s+'px',height:crop.height*s+'px'});
+ const pct=(n,total)=>100*n/total+'%';
+ const W=video.videoWidth,H=video.videoHeight;
+ $('#crop').classList.toggle('full-frame',crop.width===W&&crop.height===H);
+ Object.assign($('#crop').style,{left:pct(crop.x,W),top:pct(crop.y,H),width:pct(crop.width,W),height:pct(crop.height,H)});
  resolution();
 }
 function adjust(b,side,dx,dy){
@@ -522,14 +498,14 @@ function progress(val){
  $('.ratio').hidden=exporting||!editing;
  $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
  $('#crop').hidden=exporting||!editing;
- if(!exporting&&editing)buildStrip(video);
+ if(!exporting&&editing)buildStrip();
  $('#pct').textContent=Math.round(val)+'%';$('progress').value=val;
  $('[data-do=return]').disabled=exporting;movieActions();layoutCrop();
 }
 function refreshStrip(){
  if(!video||!editing||exporting)return;
- const c=$('.frames canvas');
- if(Math.abs(c.width/c.height-c.clientWidth/Math.max(1,c.clientHeight))>.1)buildStrip(video)
+ if(!stripReady)buildStrip();
+ else scheduleStrip()
 }
 function refreshFull(){
  const b=$('.playerbar [data-do=full]');if(!b)return;
@@ -573,9 +549,9 @@ function playerKey(e){
   case 'KeyM':toggleMute();break;
   case 'KeyF':send('full');break;
   case 'ArrowLeft':case 'ArrowRight':
-   if(video.duration){
+   if(video.duration&&!scrub){
     const t=clamp(video.currentTime+(e.code==='ArrowLeft'?-1:1)*(e.shiftKey?.1:5),editing?lo:0,editing?hi:video.duration);
-    selectedAt=video.paused?t:null;if(editing)playAnchor=t;
+    selectedAt=editing&&video.paused?t:null;if(editing)playAnchor=t;
     video.currentTime=t;position(t)
    }
    break;

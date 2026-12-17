@@ -106,6 +106,25 @@ internal sealed partial class Shell{
                 Checks.Log(name+" "+await Js("JSON.stringify([innerWidth,innerHeight,document.querySelector('main').scrollWidth,document.querySelector('main').scrollHeight,$$('.control>span:first-child,.navgroup button,.setting button,.toolbar button,.control button,.segments button,.field>.trim,.strip button').filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.textContent),errors])"));
             }
             await Js("document.getAnimations().forEach(x=>x.finish())");
+            if(Environment.GetCommandLineArgs().Contains("--cadence")){
+                await Wait("clips.length>=2");
+                for(int index=0;index<2;index++){
+                    await Js($"player(clips[{index}],false);video.muted=true");
+                    await Wait("video.readyState>=2&&!video.paused");
+                    foreach(var layout in new[]{"window","full","edit"}){
+                        if(layout=="full"){await Js("send('full')");await Wait("full");}
+                        if(layout=="edit"){await Js("send('exitFull')");await Wait("!full");await Js("editMode(true)");await Wait("!!$('.frames canvas.ready')");}
+                        await Js("video.pause();video.currentTime=0");
+                        await Wait("!video.seeking&&video.readyState>=2");
+                        await Task.Delay(350);
+                        await Js("window.baseQuality=video.getVideoPlaybackQuality();video.play()");
+                        await Task.Delay(1450);
+                        Checks.Log(layout+" [width, seconds, total, dropped] "+await Js("(()=>{const q=video.getVideoPlaybackQuality();return [video.videoWidth,video.currentTime,q.totalVideoFrames-baseQuality.totalVideoFrames,q.droppedVideoFrames-baseQuality.droppedVideoFrames]})()"));
+                    }
+                    await Js("go('library',null,true)");
+                }
+                Checks.Log("UI DONE");return;
+            }
             if(Environment.GetCommandLineArgs().Contains("--grips")){
                 await Wait("clips.length>0");
                 await Js("player(clips[0],true);video.muted=true");
@@ -114,6 +133,8 @@ internal sealed partial class Shell{
                 if(!trimStrip.Visible)throw new Exception("Native timeline unavailable");
                 trimStrip.ProbeDrag(true);await Wait("lo>0&&!scrub");
                 trimStrip.ProbeDrag(false);await Wait("hi<video.duration&&!scrub");
+                trimStrip.ProbeHead();
+                await Wait("!scrub&&video.paused&&!video.seeking&&Math.abs((video.currentTime/video.duration-.5)*stripWidth-60)<1.1");
                 Checks.Log("PASS native grips "+await Js("JSON.stringify([lo,hi,stripSerial,errors])"));
                 await Js("send('full')");
                 await Wait("full&&nativeShown&&stripVideo===null&&stripWidth>700");
@@ -227,9 +248,10 @@ internal sealed partial class Shell{
             await Snap("quality","field('qualityPreset').click()");
             await Wait("Math.abs(choices.getBoundingClientRect().top+choices.offsetHeight/2-field('qualityPreset').getBoundingClientRect().top-field('qualityPreset').offsetHeight/2)<1");
             await Wait("$$('select').every(el=>el.hidden&&el.nextElementSibling.matches('.field'))&&choices.querySelectorAll('[aria-selected=true]').length===1&&!choices.querySelector('svg')");
-            var hoverLast=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const r=choices.lastElementChild.getBoundingClientRect();return [r.x+12,r.y+12]})()"))!;
+            await Wait("getComputedStyle(choices.querySelector('[aria-selected=true]')).textShadow!=='none'&&getComputedStyle(choices.querySelector('[aria-selected=true]')).backgroundColor==='rgba(0, 0, 0, 0)'");
+            var hoverLast=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const r=choices.querySelector('[aria-selected=false]').getBoundingClientRect();return [r.x+12,r.y+12]})()"))!;
             await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type="mouseMoved",x=hoverLast[0],y=hoverLast[1]}));
-            await Wait("Array.from(choices.children).filter(row=>getComputedStyle(row).backgroundColor!=='rgba(0, 0, 0, 0)').length===1&&choices.lastElementChild.matches(':hover')");
+            await Wait("Array.from(choices.children).filter(row=>getComputedStyle(row).backgroundColor!=='rgba(0, 0, 0, 0)').length===1&&!!choices.querySelector('[aria-selected=false]:hover')");
             await Snap("choiceHover");
             await Js("window.dispatchEvent(new Event('blur'));document.dispatchEvent(new KeyboardEvent('keydown',{key:'Meta',metaKey:true,bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'S',metaKey:true,shiftKey:true,bubbles:true}));");
             await Wait("!!activeChoice&&!choices.hidden&&!choices.inert");
@@ -463,13 +485,14 @@ internal sealed partial class Shell{
                 Checks.Log("load "+await Js("JSON.stringify([errors,video?.readyState,video?.error?.message,video?.networkState,video?.src,video?.currentTime,video?.paused])"));
                 await Wait("!!video && video.readyState>=2");
                 Checks.Log("video "+await Js("JSON.stringify([video.duration,video.videoWidth,video.videoHeight,video.currentTime])"));
+                Checks.Log("Windowed playback counters "+await Js("(()=>{const q=video.getVideoPlaybackQuality();return JSON.stringify([q.totalVideoFrames,q.droppedVideoFrames])})()"));
                 await Snap("player","video.pause();video.currentTime=.5;showControls()");
-                await Wait("video.videoWidth<video.clientWidth*devicePixelRatio*1.35||(!$('.preview-frame').hidden&&$('.preview-frame').width===Math.round(video.clientWidth*devicePixelRatio))");
+                await Wait("!$('.preview-frame')&&getComputedStyle(video).filter==='none'&&video.clientWidth===$('.stage').clientWidth");
                 await Task.Delay(2100);
                 await Wait("!document.body.classList.contains('idle')&&+getComputedStyle($('.deck')).opacity===1");
                 await Wait("getComputedStyle($('.stage')).borderRadius==='11px'");
                 Checks.Log("PASS windowed playback controls persist and clip radius is 11 px");
-                if(await Js("!$('.preview-frame').hidden")=="true"){
+                if(await Js("video.videoWidth>video.clientWidth*devicePixelRatio")=="true"){
                     var center=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const b=$('.stage').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()"))!;
                     foreach(string action in new[]{"mousePressed","mouseReleased"}){
                         await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type=action,x=center[0],y=center[1],button="right",buttons=action=="mouseReleased"?0:2,clickCount=1}));
@@ -480,6 +503,11 @@ internal sealed partial class Shell{
                 }
                 await Wait("Math.abs(video.clientWidth/video.clientHeight-video.videoWidth/video.videoHeight)<.01");
                 Checks.Log("PASS fitted native video aspect without player padding");
+                await Js("window.jump=t=>{const s=$('#seek');s.value=t;s.dispatchEvent(new Event('input'))};jump(.2);jump(.6);jump(.4)");
+                await Wait("!video.seeking&&Math.abs(video.currentTime-.4)<.005");
+                await Js("$('#seek').dispatchEvent(new Event('change'));document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',shiftKey:true,bubbles:true}))");
+                await Wait("seekTarget===null&&!video.seeking&&Math.abs(video.currentTime-.5)<.005");
+                Checks.Log("PASS latest windowed seek and paused keyboard step");
                 await Wait("!!$('#rate').nextElementSibling.offsetWidth");
                 await Js("window.gain=$('#volume');gain.value=.42;gain.dispatchEvent(new Event('input'))");
                 await Wait("video.volume===.42&&!video.muted");
@@ -516,13 +544,18 @@ internal sealed partial class Shell{
                 await Wait("$('#from').value===lo.toFixed(2)&&$('#to').value===hi.toFixed(2)&&originalRange[0]===lo&&originalRange[1]===hi");
                 Checks.Log("PASS empty trim fields restore both boundaries");
                 await Snap("editor");
-                await Js("window.beforeNative=lo;resetEdit();setAspect(1)");
+                await Js("window.beforeNative=lo;resetEdit()");
+                await Wait("['x','y','width','height'].every(k=>Math.abs($('#crop').getBoundingClientRect()[k]-video.getBoundingClientRect()[k])<.02)");
+                await Snap("uncropped");
+                await Js("setAspect(1)");
                 for(int n=0;n<100&&!trimStrip.Visible;n++)await Task.Delay(50);
                 if(!trimStrip.Visible||Controls.GetChildIndex(trimStrip)!=0)throw new Exception("Missing native strip "+await Js("JSON.stringify([nativeShown,stripKey,stripReady,errors])"));
                 trimStrip.ProbeDrag(true);
                 await Wait("!scrub&&lo>0&&stripSerial===1&&Math.abs(lo*stripWidth/video.duration-100)<1.1");
                 trimStrip.ProbeDrag(false);
                 await Wait("!scrub&&stripSerial===2&&Math.abs((1-hi/video.duration)*stripWidth-100)<1.1");
+                trimStrip.ProbeHead();
+                await Wait("!scrub&&video.paused&&!video.seeking&&Math.abs((video.currentTime/video.duration-.5)*stripWidth-60)<1.1");
                 await Js("resetEdit();setAspect(1);trim(true,beforeNative)");
                 Checks.Log("PASS native grip capture, 100 single-pixel steps per side and end times");
                 await Wait("$$('#crop i svg path').length===4&&$$('#crop i svg').every(n=>n.clientWidth===22)");
@@ -571,7 +604,12 @@ internal sealed partial class Shell{
                 await Mouse("mouseReleased",.4);
                 await Wait("!video.paused&&video.currentTime>=video.duration*.4&&video.currentTime<video.duration*.62");
                 await Js("video.pause()");
-                await Mouse("mousePressed",.4);await Mouse("mouseReleased",.4);
+                await Js("window.surfaceState=()=>JSON.stringify([video.getBoundingClientRect().toJSON(),getComputedStyle(video).filter,getComputedStyle(video).transform,$('.stage canvas')===null]);window.beforeDrag=surfaceState()");
+                await Mouse("mousePressed",.4);
+                await Wait("!!scrub&&surfaceState()===beforeDrag");
+                await Mouse("mouseReleased",.4);
+                await Wait("!scrub&&surfaceState()===beforeDrag");
+                Checks.Log("PASS identical video surface and geometry before, during and after scrubbing");
                 await Wait("video.paused&&!$('#head').hidden&&Math.abs(selectedAt/video.duration-.4)<.005");
                 Checks.Log("PASS playback from marker, resume on drag and pause retained");
                 double initialLeft=double.Parse(await Js("lo/video.duration"),System.Globalization.CultureInfo.InvariantCulture);

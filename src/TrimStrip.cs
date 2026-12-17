@@ -5,12 +5,14 @@ using Windows.Storage;
 
 namespace Retracement;
 
-// A real child HWND owns capture. WebView supplies one thumbnail sheet per
-// layout and consumes preview requests, never the active grip's coordinates.
+// The child HWND owns pointer capture and paints from two cached surfaces.
+// The web player consumes timestamps and reuses the same sheet behind popups.
 internal sealed class TrimStrip : Control
 {
     internal Action<object>? Notify;
-    Bitmap? film;
+    Bitmap? film,dimmed;
+    string? encoded;
+    readonly System.Diagnostics.Stopwatch paintClock=System.Diagnostics.Stopwatch.StartNew();
     int generation;
     string? cacheKey;
     Bitmap? cached;
@@ -31,7 +33,7 @@ internal sealed class TrimStrip : Control
     }
     public void Clear(){
         ++generation;EndDrag();
-        Visible=false;film?.Dispose();film=null;
+        Visible=false;film?.Dispose();film=null;dimmed?.Dispose();dimmed=null;
         hover=null;
     }
     public async Task LayoutStrip(JsonElement m,Control web,Clip clip){
@@ -53,18 +55,51 @@ internal sealed class TrimStrip : Control
             var size=bounds.Size;
             Bitmap? next;
             try{next=await Task.Run(()=>BuildSheet(clip.Path,size,token));}
-            catch(Exception ex){Logger.Warn("Trim thumbnails: "+ex.Message);return;}
+            catch(Exception ex){
+                if(generation==token&&!IsDisposed){
+                    Logger.Warn("Trim thumbnails: "+ex.Message);
+                    Notify?.Invoke(new{epoch,phase="fallback"});
+                }
+                return;
+            }
             if(next==null||generation!=token||IsDisposed){next?.Dispose();return;}
-            cached?.Dispose();cached=next;cacheKey=key;
+            cached?.Dispose();cached=next;cacheKey=key;encoded=null;
         }
-        film=(Bitmap)cached.Clone();
         Bounds=bounds;
+        film=RoundedSheet(cached,false);dimmed=RoundedSheet(cached,true);
+        if(encoded==null){
+            using var png=new MemoryStream();
+            cached.Save(png,System.Drawing.Imaging.ImageFormat.Png);
+            encoded=Convert.ToBase64String(png.GetBuffer(),0,(int)png.Length);
+        }
+        Notify?.Invoke(new{epoch,phase="sheet",image=encoded,frames=FrameCount(bounds.Size)});
         BringToFront();Show();
+    }
+    static int FrameCount(Size size)=>Math.Clamp((int)Math.Round(size.Width/(size.Height*1.5),MidpointRounding.AwayFromZero),7,15);
+    Bitmap RoundedSheet(Bitmap source,bool dark){
+        var bmp=new Bitmap(Width,Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g=Graphics.FromImage(bmp);
+        g.Clear(BackColor);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.PixelOffsetMode=PixelOffsetMode.Half;
+        using var path=new GraphicsPath();
+        // Explicit arcs match the grip radii at all four corners.
+        float d=2*radius;
+        path.AddArc(0,0,d,d,180,90);path.AddArc(Width-d,0,d,d,270,90);
+        path.AddArc(Width-d,Height-d,d,d,0,90);path.AddArc(0,Height-d,d,d,90,90);
+        path.CloseFigure();
+        using var texture=new TextureBrush(source,WrapMode.Clamp);
+        g.FillPath(texture,path);
+        if(dark){
+            using var tint=new SolidBrush(Color.FromArgb(173,5,5,15));
+            g.FillPath(tint,path);
+        }
+        return bmp;
     }
     async Task<Bitmap?> BuildSheet(string path,Size size,int token){
         var comp=new MediaComposition();
         comp.Clips.Add(await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(path)));
-        var count=Math.Clamp((int)Math.Round(size.Width/(size.Height*1.5)),7,15);
+        var count=FrameCount(size);
         Bitmap? sheet=new Bitmap(size.Width,size.Height);
         try{
             using var g=Graphics.FromImage(sheet);
@@ -114,17 +149,22 @@ internal sealed class TrimStrip : Control
             return;
         }
         if((e.Button&MouseButtons.Left)==0){EndDrag();return;}
-        MoveTo(e.X);
+        if(!MoveTo(e.X))return;
         if(preview.ElapsedMilliseconds>=40)Publish("move");
         else if(!timer.Enabled)timer.Start();
     }
-    void MoveTo(int x){
+    bool MoveTo(int x){
+        var before=(start,end,head);
         double t=(x-grab-grip)/Span;
         if(drag=="a"){start=Math.Clamp(t,0,Math.Max(0,end-minimum));head=-1;}
         else if(drag=="b"){end=Math.Clamp(t,Math.Min(1,start+minimum),1);head=-1;}
         else head=Math.Clamp(t,start,end);
-        // Present the selected range before notifying the player, with no tween.
-        Invalidate();Update();
+        if(before==(start,end,head))return false;
+        // Never block a burst of pointer messages on repeated synchronous blits.
+        // WM_PAINT consumes the newest point. Bound starvation under high polling.
+        Invalidate();
+        if(paintClock.ElapsedMilliseconds>=4)Update();
+        return true;
     }
     protected override void OnMouseLeave(EventArgs e){
         base.OnMouseLeave(e);if(drag==null){hover=null;Invalidate();}
@@ -141,17 +181,15 @@ internal sealed class TrimStrip : Control
         Publish("end");drag=null;hover=null;Capture=false;Invalidate();
     }
     protected override void OnPaint(PaintEventArgs e){
-        var g=e.Graphics;g.Clear(BackColor);
-        if(film==null)return;
-        g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.Half;
+        var g=e.Graphics;
+        if(film==null||dimmed==null){g.Clear(BackColor);return;}
+        paintClock.Restart();
         float a=X(start),b=X(end),h=Height;
-        using var frame=new GraphicsPath();
-        frame.AddRoundedRectangle(new RectangleF(0,0,Width,h),new SizeF(radius,radius));
-        using var image=new TextureBrush(film,WrapMode.Clamp);
-        g.FillPath(image,frame);
-        using var dim=new SolidBrush(Color.FromArgb(173,5,5,15));
-        g.SetClip(frame);
-        g.FillRectangle(dim,0,0,a,h);g.FillRectangle(dim,b,0,Width-b,h);
+        g.DrawImageUnscaled(dimmed,0,0);
+        int l=(int)Math.Floor(a),r=(int)Math.Ceiling(b);
+        var selectedArea=new Rectangle(l,0,r-l,Height);
+        g.DrawImage(film,selectedArea,selectedArea,GraphicsUnit.Pixel);
+        g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.Half;
         using var paint=new SolidBrush(accent);
         g.FillRectangle(paint,a,0,b-a,scale);
         g.FillRectangle(paint,a,h-scale,b-a,scale);
@@ -161,7 +199,7 @@ internal sealed class TrimStrip : Control
             g.FillRectangle(shade,px-2*scale,scale,4*scale,h-2*scale);
             g.FillRectangle(paint,px-scale,scale,2*scale,h-2*scale);
         }
-        g.ResetClip();
+
         void Grip(float x,bool left){
             bool selected=hover==(left?"a":"b");
             using var bg=new SolidBrush(selected?hot:accent);
@@ -181,7 +219,31 @@ internal sealed class TrimStrip : Control
         Grip(a,true);Grip(b,false);
     }
 #if QA
+    internal void ProbeHead(){
+        int center=Width/2;
+        var button=MouseButtons.Left;
+        OnMouseDown(new(button,1,center-60,Height/2,0));
+        if(drag!="seek")throw new Exception("Wrong playhead target");
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        using var img=new Bitmap(Width,Height);
+        for(int i=-59;i<=60;i++){
+            int px=center+i;
+            OnMouseMove(new(button,0,px,Height/2,0));
+            DrawToBitmap(img,ClientRectangle);
+            if(Math.Abs(X(head)-px)>.01||img.GetPixel(px,Height/2).ToArgb()!=accent.ToArgb())
+                throw new Exception("Playhead pixel mismatch at "+px);
+        }
+        Checks.Log($"PASS 120 native playhead positions and repaints in {watch.Elapsed.TotalMilliseconds:F1} ms");
+        img.Save(Path.Combine(Checks.Root,"grip-head.png"));
+        OnMouseUp(new(button,1,center+60,Height/2,0));
+    }
     internal void ProbeDrag(bool left){
+        using var img=new Bitmap(Width,Height);
+        DrawToBitmap(img,ClientRectangle);
+        foreach(int col in new[]{0,Width-1})
+            foreach(int row in new[]{0,Height-1})
+                if(img.GetPixel(col,row).ToArgb()!=BackColor.ToArgb())throw new Exception("Film corner bleed");
+        if(left)img.Save(Path.Combine(Checks.Root,"grip-all.png"));
         int x=left?4:Width-4,sign=left?1:-1;
         var button=MouseButtons.Left;
         OnMouseDown(new(button,1,x,Height/2,0));
@@ -191,14 +253,13 @@ internal sealed class TrimStrip : Control
             OnMouseMove(new(button,0,x+sign*i,Height/2,0));
             if(Math.Abs(X(Current)-initial-sign*i)>.01)throw new Exception("Native grip lag");
         }
-        using var img=new Bitmap(Width,Height);
         DrawToBitmap(img,ClientRectangle);
         img.Save(Path.Combine(Checks.Root,left?"grip-left.png":"grip-right.png"));
         OnMouseUp(new(button,1,x+sign*100,Height/2,0));
     }
 #endif
     protected override void Dispose(bool disposing){
-        if(disposing){++generation;timer.Dispose();film?.Dispose();film=null;cached?.Dispose();cached=null;}
+        if(disposing){++generation;timer.Dispose();film?.Dispose();film=null;dimmed?.Dispose();dimmed=null;cached?.Dispose();cached=null;}
         base.Dispose(disposing);
     }
 }

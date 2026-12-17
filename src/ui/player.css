@@ -12,19 +12,17 @@ body.watching #view{height:100%;display:flex;flex-direction:column;padding:var(-
 .movie-head .save-copy:hover{background:var(--hover)}
 .viewport{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
 .stage{position:relative;display:grid;place-items:center;width:min(100cqw,100cqh * var(--aspect,1.777778));height:min(100cqh,100cqw / var(--aspect,1.777778));background:var(--base);border-radius:var(--media-radius);overflow:hidden}
-video{position:absolute;width:100%;height:100%;object-fit:fill;cursor:pointer}
-.preview-frame{filter:url(#detail);position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-body.full #view:not(:has(.cutting)) .preview-frame{display:none}
-.stage.scrubbing .preview-frame{display:none}
-.stage.inspect .preview-frame{filter:none;z-index:4}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:pointer;image-rendering:auto}
+.stage.inspect video{z-index:4}
 .stage.inspect::after{content:'1:1';position:absolute;bottom:var(--m);right:var(--m);background:var(--surface);color:var(--text);border-radius:var(--r);padding:3px var(--s);z-index:5;pointer-events:none}
 .stage.inspect{cursor:crosshair}
 .stage.inspect>*{cursor:inherit!important}
 #playerError{color:var(--white);text-align:center;z-index:1;max-width:400px}
-#crop{position:absolute;border-radius:var(--media-radius);cursor:move;touch-action:none;box-shadow:inset 0 0 0 1px #ffffff82,0 0 0 4096px #0009;outline:none}
+#crop{position:absolute;border-radius:var(--media-radius);cursor:move;touch-action:none;box-shadow:inset 0 0 0 1px #ffffff70,0 0 0 4096px #0009;outline:none}
+#crop.full-frame{box-shadow:inset 0 0 0 1px #ffffff70}
 #crop:focus-visible{background:transparent}
 #crop i{position:absolute;width:22px;height:22px;color:var(--white);transition:color var(--motion)}
-#crop i svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 0 1px #000b);pointer-events:none}
+#crop i svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;pointer-events:none}
 #crop i:is(:nth-child(1),:nth-child(4)){cursor:nwse-resize}
 #crop i:is(:nth-child(2),:nth-child(3)){cursor:nesw-resize}
 #crop i:nth-child(1){left:0;top:0}
@@ -52,7 +50,7 @@ body.full #view:not(:has(.cutting)) .preview-frame{display:none}
  position:relative;height:var(--trim-height);margin-inline:var(--grip);
  cursor:pointer;touch-action:none;isolation:isolate;contain:layout style
 }
-.frames{position:absolute;inset:0 calc(-1 * var(--grip));overflow:hidden;border-radius:var(--curve-edge);background:var(--track)}
+.frames{position:absolute;inset:0 calc(-1 * var(--grip));overflow:hidden;border-radius:var(--curve-edge);background:transparent}
 .frames canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity var(--motion)}
 .frames canvas.ready{opacity:1}
 #band,.film-mask{position:absolute;inset:0;pointer-events:none;transform-origin:left;will-change:transform}

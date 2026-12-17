@@ -57,7 +57,9 @@ main{view-transition-name:studio}
 #alert>span:not(:empty){animation:status-in var(--open) ease-out}
 @keyframes status-in{from{opacity:0}}
 @keyframes control-in{from{opacity:0;translate:0 4px}}
-#edit:not([hidden]),.movie-head,.stage,.playerbar,.notice{animation:control-in var(--time) var(--curve)}
+/* The native timeline and its DOM fallback must share a stationary origin. */
+#edit:not([hidden]){animation:status-in var(--time) var(--curve)}
+.movie-head,.stage,.playerbar,.notice{animation:control-in var(--time) var(--curve)}
 
 /* Field and menu have separate width constraints so long names can wrap. */
 .choice{display:inline-flex;min-width:0;max-width:100%;flex:none;-webkit-app-region:no-drag}
@@ -115,9 +117,8 @@ nav .transport,.pin .transport{fill:currentColor}
 #choices[data-menu=rate]{max-height:min(calc(100vh - 16px),calc(var(--option-h) * 8 + 2 * var(--float-pad)));min-width:106px;font-variant-numeric:tabular-nums}
 #choices [role=option]{cursor:pointer;justify-content:space-between;overflow-wrap:anywhere;white-space:normal;
  padding:5px 10px;font:var(--regular) var(--body)/18px var(--font);transition:color var(--motion)}
-#choices [role=option][aria-selected=true]{color:var(--text)}
+#choices [role=option][aria-selected=true]{color:var(--text);background:transparent;text-shadow:0 0 7px color-mix(in srgb,currentColor 26%,transparent)}
 #choices:has([role=option]:hover) .pointed:not(:hover){background:none}
-#choices:not(:has(:hover,.pointed)) [aria-selected=true]{background:var(--highlight)}
 #choices [role=option]:is(:hover,.pointed){border-radius:8px}
 #choices [aria-disabled=true]{opacity:.45;pointer-events:none}
 .pop.finder button:not([data-do=closeFind]){height:auto;white-space:normal;padding-block:6px;overflow-wrap:anywhere}
