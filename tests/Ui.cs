@@ -41,6 +41,16 @@ internal sealed partial class Shell{
         if(edge?.Visible!=true)throw new Exception("Missing drag shadow");
         var shadowOrigin=edge.Location;var dragStartAt=Location;Location=dragStartAt+new Size(10,10);
         if(edge.Location!=shadowOrigin+new Size(10,10))throw new Exception("Drag shadow not tracking");
+        var rectPtr=System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+        try{
+            for(int i=1;i<=16;i++){
+                var p=dragStartAt+new Size(i*3,i);
+                System.Runtime.InteropServices.Marshal.StructureToPtr(new Rectangle(p.X,p.Y,p.X+Width,p.Y+Height),rectPtr,false);
+                var moving=Message.Create(Handle,0x216,IntPtr.Zero,rectPtr);
+                WndProc(ref moving);
+                if(moving.Result==IntPtr.Zero||Location!=p||edge.Location!=shadowOrigin+new Size(i*3,i))throw new Exception("Unpaired drag");
+            }
+        }finally{System.Runtime.InteropServices.Marshal.FreeHGlobal(rectPtr);}
         Location=dragStartAt;
         var leave=Message.Create(Handle,0x232,IntPtr.Zero,IntPtr.Zero);
         WndProc(ref leave);
@@ -119,6 +129,7 @@ internal sealed partial class Shell{
                 if(menu.Renderer is not TrayRenderer renderer||!renderer.Ready(menu.DeviceDpi))throw new Exception("Tray text bitmap unavailable");
                 menu.Size=menu.GetPreferredSize(Size.Empty);menu.PerformLayout();
                 using var image=new Bitmap(menu.Width,menu.Height);
+                menu.Items[menu.Items.Count-1].Select();
                 menu.DrawToBitmap(image,new Rectangle(Point.Empty,menu.Size));
                 image.Save(Path.Combine(Checks.Root,name+".png"));
             }
@@ -199,6 +210,13 @@ internal sealed partial class Shell{
             await Snap("quality","field('qualityPreset').click()");
             await Wait("Math.abs(choices.getBoundingClientRect().top+choices.offsetHeight/2-field('qualityPreset').getBoundingClientRect().top-field('qualityPreset').offsetHeight/2)<1");
             await Wait("$$('select').every(el=>el.hidden&&el.nextElementSibling.matches('.field'))&&choices.querySelectorAll('[aria-selected=true]').length===1&&!choices.querySelector('svg')");
+            var hoverLast=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const r=choices.lastElementChild.getBoundingClientRect();return [r.x+12,r.y+12]})()"))!;
+            await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type="mouseMoved",x=hoverLast[0],y=hoverLast[1]}));
+            await Wait("Array.from(choices.children).filter(row=>getComputedStyle(row).backgroundColor!=='rgba(0, 0, 0, 0)').length===1&&choices.lastElementChild.matches(':hover')");
+            await Snap("choiceHover");
+            await Js("window.dispatchEvent(new Event('blur'));document.dispatchEvent(new KeyboardEvent('keydown',{key:'Meta',metaKey:true,bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'S',metaKey:true,shiftKey:true,bubbles:true}));");
+            await Wait("!!activeChoice&&!choices.hidden&&!choices.inert");
+            Checks.Log("PASS listbox retains state on simulated snipping shortcut and loss of focus");
             Checks.Log("PASS centered custom listbox and hidden native surfaces");
             await Js("pick(2)");
             await Wait("draft.qualityPreset==='High'&&field('qualityPreset').innerText==='High'");
@@ -481,6 +499,7 @@ internal sealed partial class Shell{
                 await Wait("$('#from').value===lo.toFixed(2)&&$('#to').value===hi.toFixed(2)&&originalRange[0]===lo&&originalRange[1]===hi");
                 Checks.Log("PASS empty trim fields restore both boundaries");
                 await Snap("editor");
+                await Wait("$$('#crop i svg path').length===4&&$$('#crop i svg').every(n=>n.clientWidth===22)");
                 await Wait("$('#head').hidden&&$('#a').offsetWidth===8&&$('[data-do=export]').innerText==='Save'");
                 Checks.Log("PASS no marker on editor entry or trim");
                 await Wait("$('.deck').getBoundingClientRect().bottom<=innerHeight&&$('.rangeTime').scrollWidth<=$('.rangeTime').clientWidth+1");
@@ -529,6 +548,16 @@ internal sealed partial class Shell{
                 await Mouse("mousePressed",.4);await Mouse("mouseReleased",.4);
                 await Wait("video.paused&&!$('#head').hidden&&Math.abs(selectedAt/video.duration-.4)<.005");
                 Checks.Log("PASS playback from marker, resume on drag and pause retained");
+                double initialLeft=double.Parse(await Js("lo/video.duration"),System.Globalization.CultureInfo.InvariantCulture);
+                await Mouse("mousePressed",initialLeft);
+                for(int point=1;point<=30;point++){
+                    await Mouse("mouseMoved",initialLeft+point*.12/30);
+                    await Task.Delay(6);
+                }
+                await Wait("scrub?.id==='a'&&Math.abs($('#a').getBoundingClientRect().right-scrub.x)<1.5&&Math.abs(video.currentTime-lo)<.02");
+                await Mouse("mouseMoved",initialLeft);await Mouse("mouseReleased",initialLeft);
+                await Wait("!scrub&&video.paused&&Math.abs(video.currentTime/video.duration-.4)<.005");
+                Checks.Log("PASS left grip tracks pointer and previews the boundary without losing the paused frame");
                 await Mouse("mousePressed",1);
                 await Js("window.motionTrace=[];window.dragStart=performance.now();window.measureTrim=()=>{if(scrub){motionTrace.push(hi);requestAnimationFrame(measureTrim)}};measureTrim()");
                 for(int point=1;point<=30;point++){
@@ -555,6 +584,25 @@ internal sealed partial class Shell{
                 await Wait("!$('#head').hidden");
                 await Js("$('[data-do=resetEdit]').click()");
                 await Wait("$('#head').hidden&&lo===0&&hi===video.duration&&aspect===0&&$('#ratio').nextElementSibling.innerText==='Free'");
+                // Slow, whole-pixel pointer movement should produce intermediate
+                // visual positions without shifting the actual edit point.
+                foreach(var left in new[]{true,false}){
+                    var sign=left?1:-1;var edgeAt=left?0d:1d;
+                    await Mouse("mousePressed",edgeAt);
+                    await Js("window.slow=[];window.readGrip=()=>{if(!scrub)return;const r=$('#'+scrub.id).getBoundingClientRect();const px=scrub.id==='a'?r.right:r.left;slow.push([px,Math.abs(px-scrub.x)]);requestAnimationFrame(readGrip)};readGrip()");
+                    for(int i=1;i<=12;i++){
+                        await Mouse("mouseMoved",edgeAt+sign*i/track[2]);
+                        await Task.Delay(35);
+                    }
+                    await Task.Delay(60);
+                    var samples=await Js("(()=>{const a=slow[0][0];return [slow.length,new Set(slow.map(([p])=>Math.round((p-a)*100))).size,Math.max(...slow.map(s=>s[1])),slow.at(-1)[1]]})()");
+                    Checks.Log("Slow grip "+(left?"left ":"right ")+samples);
+                    await Wait("new Set(slow.map(([x])=>Math.round(x*100))).size>12&&Math.max(...slow.map(s=>s[1]))<1.1&&slow.at(-1)[1]<.1");
+                    await Mouse("mouseReleased",edgeAt+sign*12/track[2]);
+                    await Wait("!scrub&&Math.abs((hi-lo)/video.duration*stripWidth-(stripWidth-12))<.1");
+                    await Js("resetEdit()");
+                }
+                Checks.Log("PASS slow subpixel movement, cursor gap and exact release at both edges");
                 await Js("trim(true,.3);trim(false,.85);video.currentTime=.3;play()");
                 await Wait("!video.paused");
                 await Wait("video.paused&&Math.abs(video.currentTime-hi)<.03");

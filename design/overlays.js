@@ -56,12 +56,12 @@ function desktopNotice(d){
 }
 async function prepareTray({labels,dpi,revision}){
  const scale=dpi/96,cell=Math.ceil(24*scale);
- const font='500 '+(13*scale)+'px '+getComputedStyle(document.body).fontFamily;
+ const font='400 '+(13*scale)+'px '+getComputedStyle(document.body).fontFamily;
  await document.fonts.load(font);
  const canvas=document.createElement('canvas');
  canvas.width=Math.ceil(154*scale);canvas.height=cell*labels.length*2;
  const g=canvas.getContext('2d'),css=getComputedStyle(document.documentElement);
- g.font=font;g.textRendering='geometricPrecision';
+ g.font=font;g.textRendering='geometricPrecision';g.letterSpacing=(.1*scale)+'px';
  const baseline=Math.round((cell+g.measureText('R').actualBoundingBoxAscent)/2);
  let row=0;
  for(const color of ['--text','--quiet']){

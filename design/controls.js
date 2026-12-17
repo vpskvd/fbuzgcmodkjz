@@ -101,7 +101,10 @@ document.addEventListener('pointerdown',e=>{
  if(activeChoice&&!choices.contains(e.target)&&!activeChoice.field.contains(e.target))closeChoices()
 },true);
 document.addEventListener('scroll',e=>{if(activeChoice&&e.target!==choices)closeChoices()},true);
-for(const event of ['resize','blur'])window.addEventListener(event,()=>{closeChoices();dismiss()});
+// The Windows snipping overlay takes focus. Keep the list until an explicit
+// action inside the studio, so the overlay can capture its open state.
+window.addEventListener('resize',()=>{closeChoices();dismiss()});
+window.addEventListener('blur',dismiss);
 document.addEventListener('keydown',e=>{
  const field=e.target.closest?.('.field');
  if(!activeChoice){
@@ -110,12 +113,13 @@ document.addEventListener('keydown',e=>{
   }
   return
  }
+ if(e.metaKey||e.key==='Meta')return;
  const a=activeChoice,n=a.source.options.length;
  const next={ArrowDown:Math.min(n-1,a.cursor+1),ArrowUp:Math.max(0,a.cursor-1),Home:0,End:n-1};
  if(e.key in next)highlight(next[e.key]);
  else if(e.key==='Escape')closeChoices(true);
  else if(e.key==='Enter'||e.key===' ')pickOption(a.cursor);
- else if(e.ctrlKey||e.metaKey){closeChoices();return}
+ else if(e.ctrlKey&&!e.metaKey){closeChoices();return}
  else return;
  e.preventDefault();e.stopImmediatePropagation()
 },true);

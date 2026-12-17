@@ -110,12 +110,15 @@ input::placeholder{color:var(--quiet);opacity:1}
 #tip canvas{display:block}
 nav .transport,.pin .transport{fill:currentColor}
 #tip[hidden]{display:none}
-#choices{max-height:calc(var(--option-h) * 6 + 2 * var(--float-pad));max-width:min(340px,90vw);min-width:calc(var(--anchor) + 2 * var(--float-pad));
+#choices{max-height:calc(var(--option-h) * 6 + 2 * var(--float-pad));max-width:min(340px,90vw);min-width:var(--anchor);
  width:max-content;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
 #choices[data-menu=rate]{max-height:min(calc(100vh - 16px),calc(var(--option-h) * 8 + 2 * var(--float-pad)));min-width:106px;font-variant-numeric:tabular-nums}
 #choices [role=option]{cursor:pointer;justify-content:space-between;overflow-wrap:anywhere;white-space:normal;
- padding:5px var(--s) 5px 10px;font-size:var(--field-size)}
-#choices [role=option][aria-selected=true]{color:var(--text);background:var(--highlight)}
+ padding:5px 10px;font:var(--regular) var(--body)/18px var(--font);transition:color var(--motion)}
+#choices [role=option][aria-selected=true]{color:var(--text)}
+#choices:has([role=option]:hover) .pointed:not(:hover){background:none}
+#choices:not(:has(:hover,.pointed)) [aria-selected=true]{background:var(--highlight)}
+#choices [role=option]:is(:hover,.pointed){border-radius:8px}
 #choices [aria-disabled=true]{opacity:.45;pointer-events:none}
 .pop.finder button:not([data-do=closeFind]){height:auto;white-space:normal;padding-block:6px;overflow-wrap:anywhere}
 @media(forced-colors:none){

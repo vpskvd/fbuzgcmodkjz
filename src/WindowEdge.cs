@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Drawing.Imaging;
 
 namespace Retracement;
@@ -21,7 +22,7 @@ internal sealed class WindowEdge : AlphaWindow
         return result;
     }
 
-    internal static unsafe Bitmap PaintEdge(Size size,int radius,int pad,Color left,Color right,bool shadowOnly=false){
+    internal static unsafe Bitmap PaintEdge(Size size,int radius,int pad,Color left,Color right){
         var b=new Bitmap(size.Width+2*pad,size.Height+2*pad,PixelFormat.Format32bppPArgb);
         var data=b.LockBits(new Rectangle(Point.Empty,b.Size),ImageLockMode.WriteOnly,b.PixelFormat);
         try{
@@ -36,7 +37,7 @@ internal sealed class WindowEdge : AlphaWindow
                     if(y>=0&&y<h&&x>=inset&&x<w-inset){x=w-inset-1;continue;}
                     double dx=Math.Max(0,radius-.5-Math.Min(x,w-1-x)),v=Math.Max(0,dy-.5);
                     double d=Math.Sqrt(dx*dx+v*v)-radius;
-                    double fill=shadowOnly?0:Math.Clamp(.5-d,0,1);
+                    double fill=Math.Clamp(.5-d,0,1);
                     double shade=.42*Math.Exp(-6*Math.Pow(Math.Max(0,d)/pad,2));
                     var c=x<w/2?left:right;
                     int a=(int)Math.Round(255*(fill+(1-fill)*shade));
@@ -47,12 +48,23 @@ internal sealed class WindowEdge : AlphaWindow
         return b;
     }
 
-    internal void BeginMove(Form owner){
-        if(key==default||!Visible)return;
-        // A dark fringe can trail the owner during a shell move. Never trail a light one.
-        using var shadow=PaintEdge(owner.Size,key.Item2,pad,key.Item3,key.Item4,true);
-        if(Upload(shadow))BlendWith(owner);
-        key=default; // Restore the antialiased theme pixels at the end of the move.
+    [DllImport("user32.dll")] static extern IntPtr BeginDeferWindowPos(int count);
+    [DllImport("user32.dll")] static extern IntPtr DeferWindowPos(IntPtr batch,IntPtr window,IntPtr after,int x,int y,int w,int h,uint flags);
+    [DllImport("user32.dll")] static extern bool EndDeferWindowPos(IntPtr batch);
+    bool movingPair;
+    internal bool MovePair(Form owner,Point origin){
+        if(movingPair||key==default||!Visible)return false;
+        // Move the existing alpha fringe and the host in one window-manager batch.
+        const uint flags=0x0001|0x0004|0x0010|0x0200; // NOSIZE, NOZORDER, NOACTIVATE, NOOWNERZORDER
+        var batch=BeginDeferWindowPos(2);
+        if(batch==IntPtr.Zero)return false;
+        batch=DeferWindowPos(batch,Handle,IntPtr.Zero,origin.X-pad,origin.Y-pad,0,0,flags);
+        if(batch==IntPtr.Zero)return false;
+        batch=DeferWindowPos(batch,owner.Handle,IntPtr.Zero,origin.X,origin.Y,0,0,flags);
+        if(batch==IntPtr.Zero)return false;
+        movingPair=true;
+        try{return EndDeferWindowPos(batch);}
+        finally{movingPair=false;}
     }
     internal bool Fit(Form owner,int radius,Color left,Color right){
         var next=(owner.Size,radius,left,right);
@@ -70,6 +82,7 @@ internal sealed class WindowEdge : AlphaWindow
     }
     internal void MoveWith(Form owner){
         if(!owner.Visible||owner.WindowState==FormWindowState.Minimized){Hide();return;}
+        if(movingPair)return;
         Location=new(owner.Left-pad,owner.Top-pad);
     }
     internal void BlendWith(Form owner){

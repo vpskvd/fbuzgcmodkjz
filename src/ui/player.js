@@ -6,7 +6,7 @@ function player(c,edit){
  const speed=choice('',1,[.25,.5,.75,1,1.25,1.5,1.75,2].map(n=>[n,n+'×']),'Playback speed','rate');
  const ratio=choice('',0,[[0,'Free'],[16/9,'16:9'],[4/3,'4:3'],[9/16,'9:16'],[1,'1:1']],'Aspect ratio','ratio');
  const seconds=(id,label,min)=>'<label>'+label+'<span class="seconds"><input id="'+id+'" type="number" step=".01" min="'+min+'" aria-label="'+label+' in seconds"><span>s</span></span></label>';
- const cropMarks=['nw','ne','sw','se'].map(side=>'<i data-side="'+side+'"></i>').join('');
+ const cropMarks=['nw','ne','sw','se'].map(side=>'<i data-side="'+side+'"><svg aria-hidden="true" viewBox="0 0 22 22"><path d="M1 16V11A10 10 0 0 1 11 1H16"/></svg></i>').join('');
  $('#view').classList.remove('library-view');
  $('#view').innerHTML=
   '<div class="movie-head split">'+title+'<div class="bar" id="movieActions"></div></div>'+
@@ -33,6 +33,7 @@ function player(c,edit){
  v.onseeked=()=>{
   if(video!==v)return;
   if(scrub)flushPreview(v);
+  else if(seekTarget===null)redrawPreview?.();
   else if(seekTarget!==null&&!v.seeking&&Math.abs(v.currentTime-seekTarget)>.001)v.currentTime=seekTarget
  };
  v.onpause=v.onplay=()=>{if(v===video){$('[data-do=play]').innerHTML=icon(v.paused?'play':'pause',true);showControls();tickPlayback(v)}};
@@ -62,7 +63,7 @@ function player(c,edit){
 }
 // Windowed playback can shrink the source by 3-6x. Reduce in two filtered
 // passes to suppress line shimmer. Fullscreen viewing uses native video.
-let releasePreview;
+let releasePreview,redrawPreview;
 function previewSurface(v){
  const out=$('.preview-frame'),stage=$('.stage');
  let detail=null;
@@ -91,6 +92,7 @@ function previewSurface(v){
   draw();queueFrame()
  }
  function draw(){
+  if(scrub)return;
   if(!a||!b||full&&!editing||v.readyState<2||v!==video||stopped)return;
   if(detail){
    b.drawImage(v,detail.x,detail.y,out.width,out.height,0,0,out.width,out.height)
@@ -129,10 +131,11 @@ function previewSurface(v){
  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=normal;
  stage.oncontextmenu=e=>e.preventDefault();
  window.addEventListener('blur',normal);
+ redrawPreview=draw;
  observer.observe(v);
  v.addEventListener('loadeddata',resize);
  releasePreview=()=>{
-  window.removeEventListener('blur',normal);stopped=true;cancelAnimationFrame(resizeFrame);observer.disconnect();v.removeEventListener('loadeddata',resize);
+  redrawPreview=null;window.removeEventListener('blur',normal);stopped=true;cancelAnimationFrame(resizeFrame);observer.disconnect();v.removeEventListener('loadeddata',resize);
   if(job)v.cancelVideoFrameCallback(job);
   mid.width=out.width=0
  }
@@ -285,7 +288,9 @@ function drawBounds(){
 }
 function rangeUI(at=video.currentTime,hide=true){
  if(hide)$('#head').hidden=true;
- drawBounds();
+ drawBounds();rangeLabels(at)
+}
+function rangeLabels(at){
  if(!scrub||scrub.id==='a')$('#from').value=lo.toFixed(2);
  if(!scrub||scrub.id==='b')$('#to').value=hi.toFixed(2);
  $('#length').textContent=time(hi-lo,true);position(at)
@@ -308,20 +313,37 @@ function trim(left,t){
 // display frame and keep at most one outstanding preview decode.
 let scrub=null;
 function flushPreview(v){
- if(!scrub||scrub.frame||v.seeking||scrub.pending===null)return;
  const state=scrub;
+ if(!state||state.timer||state.pending===null||v.seeking)return;
+ const at=state.pending;state.pending=null;
+ if(Math.abs(at-v.currentTime)>.001)v.currentTime=at
+}
+// Queue media work after the visual frame. Never put a seek or a canvas
+// draw on the input path. Reuse an outstanding task with the latest time.
+function queueReadout(state,v){
+ if(state.frame)return;
  state.frame=requestAnimationFrame(()=>{
   state.frame=0;
-  if(state!==scrub||v!==video||v.seeking)return;
-  const at=state.pending;state.pending=null;
-  if(Math.abs(at-v.currentTime)>.001)v.currentTime=at
+  if(scrub!==state||video!==v)return;
+  const at=state.at;
+  if(state.id)rangeLabels(at);
+  else position(at);
+  state.stamp.textContent=time(at,true);
+  state.pending=at;
+  if(!state.timer&&!v.seeking)state.timer=setTimeout(()=>{
+   state.timer=0;
+   if(state===scrub&&video===v)flushPreview(v)
+  },0)
  })
 }
 function stopScrub(){
  if(!scrub)return;
- const {bar,frame}=scrub;scrub=null;cancelAnimationFrame(frame);
+ const {bar,frame,timer,motion}=scrub;scrub=null;
+ cancelAnimationFrame(frame);cancelAnimationFrame(motion);clearTimeout(timer);
  bar.onpointerrawupdate=bar.onpointermove=bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=null;
- delete bar.dataset.drag
+ delete bar.dataset.drag;
+ $('.stage')?.classList.remove('scrubbing');
+ requestAnimationFrame(()=>{if(!scrub)redrawPreview?.()})
 }
 function trackDrag(e){
  if(!e.isPrimary||e.button!==0||!video.duration||exporting||scrub)return;
@@ -332,30 +354,72 @@ function trackDrag(e){
  const t0=timeAt(e.clientX);
  const id=['a','b'].includes(e.target.id)?(Math.abs(t0-lo)<Math.abs(t0-hi)?'a':'b'):'';
  const initial=id==='a'?lo:hi,original=selectedAt??v.currentTime,selected=!head.hidden;
- const state=scrub={bar,id,frame:0,pending:null,x:null};
- const moveType='onpointerrawupdate' in window?'onpointerrawupdate':'onpointermove';
+ const state=scrub={bar,id,stamp,frame:0,timer:0,motion:0,pending:null,x:null,at:0};
+ // Cache the moving layers. The opposite mask and grip are stationary.
+ const grip=id&&$('#'+id).style,mask=id&&$(id==='a'?'.film-mask':'.film-mask.end').style,band=$('#band').style;
+ const width=stripWidth+2*stripGrip,unit=stripWidth/v.duration;
+ const fixed=(id==='a'?hi:lo)*unit;
+ $('.stage').classList.add('scrubbing');
+ if(id)head.hidden=true;
+ const raw=window.isSecureContext&&'onpointerrawupdate' in window;
  if(resume&&id)v.pause();
  bar.setPointerCapture(e.pointerId);
  bar.dataset.drag=id||'seek';
+ // Time-based, monotone subpixel travel for both grips and the seek line.
+ // Travel at pointer speed except for the final fraction of one display pixel.
+ // All three layers share one sample. Selection times never use the eased value.
+ const tail=.84/devicePixelRatio;
+ let shown=NaN,from=0,target=0,began=0;
+ function render(px){
+  shown=px;
+  if(!id){head.style.transform='translate3d('+(px-1)+'px,0,0)';return}
+  const left=id==='a'?px:fixed;
+  grip.transform='translate3d('+px+'px,0,0)';
+  mask.transform='scaleX('+(((id==='a'?px:stripWidth-px)+stripGrip)/width)+')';
+  band.transform='translate3d('+(left+stripGrip)+'px,0,0) scaleX('+(Math.abs(fixed-px)/width)+')'
+ }
+ function glide(){
+  state.motion=0;
+  if(scrub!==state)return;
+  const t=clamp((performance.now()-began)/34,0,1);
+  render(target+(from-target)*(1-t)*(1-t));
+  if(t<1)state.motion=requestAnimationFrame(glide)
+ }
+ function follow(px){
+  if(!Number.isFinite(shown)){target=px;render(px);return}
+  if(px===target)return;
+  target=px;
+  from=px+clamp((shown-px)*.82,-tail,tail);
+  began=performance.now();
+  render(from);
+  if(!state.motion)state.motion=requestAnimationFrame(glide)
+ }
  function paint(x){
   if(state.x===x)return;
   state.x=x;
   if(id)setBoundary(id==='a',initial+(x-e.clientX)*v.duration/box.width);
   const at=id==='a'?lo:id==='b'?hi:clamp(timeAt(x),lo,hi);
-  if(id)rangeUI(at);
-  else{
-   head.hidden=Math.min(at-lo,hi-at)*box.width/v.duration<=1;
-   position(at)
-  }
-  stamp.textContent=time(at,true);
-  state.pending=at;flushPreview(v)
+  state.at=at;
+  if(!id)head.hidden=Math.min(at-lo,hi-at)*unit<=1;
+  follow(at*unit);
+  queueReadout(state,v)
  }
- bar[moveType]=p=>{if(p.pointerId===e.pointerId)paint(p.clientX)};
+ // Some hosts expose raw updates but dispatch only ordinary pointer moves.
+ let lastRaw=-1;
+ if(raw)bar.onpointerrawupdate=p=>{
+  if(p.pointerId!==e.pointerId)return;
+  lastRaw=p.timeStamp;paint(p.clientX)
+ };
+ bar.onpointermove=p=>{
+  if(p.pointerId===e.pointerId&&p.timeStamp>lastRaw)paint(p.clientX)
+ };
  bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=p=>{
   if(p.pointerId!==e.pointerId||scrub!==state)return;
   if(p.type==='pointerup')paint(p.clientX);
   const at=clamp(id?original:timeAt(state.x),lo,hi);
+  render(target);
   stopScrub();
+  if(id)rangeLabels(at);
   if(!id)playAnchor=at;
   else if(playAnchor!==null)playAnchor=clamp(playAnchor,lo,hi);
   selectedAt=at;

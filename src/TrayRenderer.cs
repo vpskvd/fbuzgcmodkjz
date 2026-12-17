@@ -38,17 +38,24 @@ internal sealed class TrayRenderer : ToolStripProfessionalRenderer, IDisposable
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
         if(!e.Item.Selected||!e.Item.Enabled)return;
         using var bg=new SolidBrush(hover);
-        using var path=Shape(e.Item.Width,e.Item.Height,8*(e.Item.Owner?.DeviceDpi??96)/96f);
-        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;e.Graphics.FillPath(bg,path);
+        float scale=(e.Item.Owner?.DeviceDpi??96)/96f;
+        int inset=(int)Math.Round(6*scale);
+        int right=Math.Min(e.Item.Width,(e.Item.Owner?.ClientSize.Width??e.Item.Width)-e.Item.Bounds.Left);
+        int x=Math.Max(0,inset-e.Item.Bounds.Left),y=Math.Max(1,(int)Math.Round(scale));
+        using var path=Shape(right-x-inset-1,e.Item.Height-2*y,8*scale);
+        e.Graphics.TranslateTransform(x,y);
+        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;e.Graphics.FillPath(bg,path);e.Graphics.TranslateTransform(-x,-y);
     }
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
         float scale=(e.Item.Owner?.DeviceDpi??96)/96f;
         var fg=!e.Item.Enabled?sub:e.Item.Selected&&SystemInformation.HighContrast?SystemColors.HighlightText:text;
-        int x=(int)Math.Round(12*scale),label=Array.IndexOf(Labels,e.Text);
+        int x=(int)Math.Round(16*scale)-e.Item.Bounds.Left,label=Array.IndexOf(Labels,e.Text);
         if(!SystemInformation.HighContrast && sheet!=null && Ready(e.Item.Owner?.DeviceDpi??96) && label>=0){
             int h=sheet.Height/(2*Labels.Length),y=(e.Item.Height-h)/2;
             if(!e.Item.Enabled)label+=Labels.Length;
             int w=Math.Min(sheet.Width,e.Item.Width-x);
+            e.Graphics.InterpolationMode=InterpolationMode.NearestNeighbor;
+            e.Graphics.PixelOffsetMode=PixelOffsetMode.Half;
             e.Graphics.DrawImage(sheet,new Rectangle(x,y,w,h),0,label*h,w,h,GraphicsUnit.Pixel);
             return;
         }
@@ -71,6 +78,7 @@ internal sealed class TrayPopup : ContextMenuStrip
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rectangle bounds);
     Rectangle work,screen;
     Point anchor;
+    protected override Padding DefaultPadding=>new(0,6,0,6);
     int animation;
     bool anchored;
 

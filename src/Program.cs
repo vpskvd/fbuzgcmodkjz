@@ -183,9 +183,9 @@ internal sealed partial class Shell:Form
         menu.SuspendLayout();
         while(menu.Items.Count>0)menu.Items[0].Dispose();
         int Px(int units)=>(int)Math.Round(units*menu.DeviceDpi/96d);
-        menu.Padding=new Padding(Px(6));
+        menu.Padding=new Padding(0,Px(6),0,Px(6));
         void Item(int label,Action a,bool enabled=true){
-            var i=menu.Items.Add(TrayRenderer.Labels[label],null,(_,_)=>a());i.Enabled=enabled;i.AutoSize=false;i.Size=new(Px(178),Px(32));i.Margin=Padding.Empty;i.Padding=Padding.Empty;
+            var i=menu.Items.Add(TrayRenderer.Labels[label],null,(_,_)=>a());i.Enabled=enabled;i.AutoSize=false;i.Size=new(Px(180),Px(33));i.Margin=Padding.Empty;i.Padding=Padding.Empty;
         }
         Item(0,Raise);
         Item(1,()=>_=Safe(Save),recorder!=null && !busy);
@@ -267,8 +267,12 @@ internal sealed partial class Shell:Form
     }
     protected override void WndProc(ref Message m){
         if(m.Msg==0x231&&!expanded&&edge?.Visible==true){
-            // During a native move loop the two top-level surfaces can be a frame apart.
-            inMove=true;edge.BeginMove(this);
+            inMove=true;
+        }
+        // WM_MOVING supplies a proposed screen rectangle before the shell moves us.
+        if(m.Msg==0x216&&m.LParam!=IntPtr.Zero&&inMove&&edge?.Visible==true&&SystemInformation.DragFullWindows){
+            var origin=Marshal.PtrToStructure<Point>(m.LParam);
+            if(edge.MovePair(this,origin)){m.Result=new IntPtr(1);return;}
         }
         if(m.Msg==0x232&&inMove){inMove=false;RefreshEdge();}
         if(m.Msg==0x112&&((long)m.WParam&0xfff0)==0xF120&&animating&&destination==Destination.Taskbar){
