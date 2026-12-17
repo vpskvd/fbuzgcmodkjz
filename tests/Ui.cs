@@ -287,6 +287,8 @@ internal sealed partial class Shell{
             await Wait("$('.mark').complete&&$('.mark').naturalWidth===144&&!!$('.commitKey')&&!$('.user')&&!$('#apply')&&cfg.captureTarget==='Display'");
             if(Region==null||Region.IsVisible(1,1)||Region.IsVisible(3,3)||!Region.IsVisible(8,8)||this.edge?.Visible!=true)throw new Exception("Window shape");
             using(var drag=WindowEdge.PaintEdge(Size,16,24,Color.White,Color.White,true)){
+                if(drag.GetPixel(23,50).A<drag.GetPixel(21,50).A||drag.GetPixel(24,50).A!=0)
+                    throw new Exception("Light seam at drag boundary");
                 for(int x=0;x<48;x++){
                     var px=drag.GetPixel(x,50);
                     if(px.R!=0||px.G!=0||px.B!=0||px.A>72)throw new Exception("Drag fringe");
@@ -485,7 +487,7 @@ internal sealed partial class Shell{
                 await Wait("stars.includes(clips[0].id)");
                 await Js("window.retained=[$('.heading'),$('#search'),$('#results'),$('.foot')];window.firstTile=$('.poster');$('nav [data-do=allClips]').click()");
                 await Wait("firstTile.isConnected&&!transition");
-                await Js("$('nav [data-do=favorites]').click();window.libraryAnimated=!!transition&&getComputedStyle($('#results')).viewTransitionName==='clip-list'&&getComputedStyle($('main')).viewTransitionName==='none'");
+                await Js("$('nav [data-do=favorites]').click();window.libraryAnimated=!!transition&&getComputedStyle($('#results')).viewTransitionName==='studio'&&getComputedStyle($('main')).viewTransitionName==='none'");
                 await Wait("!document.startViewTransition||!motionTime('--page')||libraryAnimated");
                 await Wait("retained.every(node=>node.isConnected)&&!transition&&$('.heading h1').textContent==='Favorites'");
                 await Wait("document.querySelectorAll('.poster').length===1");

@@ -48,13 +48,7 @@ nav button:active,.pop button:active,.field:active{filter:none;background:var(--
 :root{view-transition-name:none}
 main{view-transition-name:studio}
 :root.clips-only main{view-transition-name:none}
-:root.clips-only .library-view #results{view-transition-name:clip-list}
-::view-transition-group(clip-list){animation-duration:0s}
-::view-transition-image-pair(clip-list){isolation:isolate;overflow:clip}
-::view-transition-old(clip-list){animation:clips-out var(--close) ease-in both}
-::view-transition-new(clip-list){animation:clips-in var(--page) var(--curve) both}
-@keyframes clips-out{to{opacity:0;translate:0 -3px}}
-@keyframes clips-in{0%{opacity:0;translate:0 5px}100%{opacity:1;translate:0 0}}
+:root.clips-only .library-view #results{view-transition-name:studio}
 ::view-transition{pointer-events:none}
 ::view-transition-group(studio){animation-duration:0s}
 ::view-transition-image-pair(studio){isolation:isolate;overflow:clip}

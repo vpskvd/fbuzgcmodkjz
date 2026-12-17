@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0dist\1.5.5\Retracement\Retracement.exe"
+start "" "%~dp0dist\1.5.6\Retracement\Retracement.exe"

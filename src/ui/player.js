@@ -75,15 +75,17 @@ function player(c,edit){
 let releasePreview;
 function previewSurface(v){
  const stage=$('.stage'),viewport=$('.viewport');
- // Keep native video for near-source and 1:1 playback. Below half-size
- // a single bilinear sample can miss entire rows of a desktop recording.
+ // Sample on a grid aligned to the destination. The final passes are
+ // exact 2:1 box averages, so small glyphs don't lose different rows as
+ // their position changes. Retain the fullscreen presentation path.
  const layers=[];
+ let paired=null;
  let frame=0,failed=false;
  function resetLayers(){
   if(frame)v.cancelVideoFrameCallback(frame);
   frame=0;
   for(const ctx of layers){ctx.canvas.remove();ctx.canvas.width=0}
-  layers.length=0
+  layers.length=0;paired=null
  }
  function paint(){
   if(video!==v||!layers.length||v.readyState<2)return;
@@ -91,7 +93,17 @@ function previewSurface(v){
   try{
    for(const ctx of layers){
     const target=ctx.canvas;
-    ctx.drawImage(source,0,0,target.width,target.height);
+    if(ctx===paired){
+     // Average opposite half-source-pixel offsets before the final box pass.
+     // This cancels alternating 1 px lines without a CPU readback.
+     const {width:w,height:h}=target;
+     const dx=.5*w/(source===v?v.videoWidth:source.width);
+     const dy=.5*h/(source===v?v.videoHeight:source.height);
+     ctx.drawImage(source,-dx,-dy,w,h);
+     ctx.globalAlpha=.5;
+     ctx.drawImage(source,dx,dy,w,h);
+     ctx.globalAlpha=1
+    }else ctx.drawImage(source,0,0,target.width,target.height);
     source=target
    }
    source.hidden=false
@@ -112,20 +124,38 @@ function previewSurface(v){
   const align=(start,size,n)=>(Math.round((start+size/2)*dpr-n/2)/dpr-start)+'px';
   Object.assign(stage.style,{placeSelf:'start',left:align(rect.left,rect.width,w),top:align(rect.top,rect.height,h),width:w/dpr+'px',height:h/dpr+'px'});
   const last=layers.at(-1)?.canvas;
-  if(last&&last.width===w&&last.height===h)return;
+  const reduced=full?factor<.5:factor<.8;
+  if(reduced&&last&&last.width===w&&last.height===h&&last.dataset.mode===(full?'full':'window'))return;
   resetLayers();
-  if(failed||factor>=.5||!v.requestVideoFrameCallback)return;
+  if(failed||!reduced||!v.requestVideoFrameCallback)return;
+  const sizes=[];
   let width=v.videoWidth,height=v.videoHeight;
-  do{
-   width=Math.max(w,Math.ceil(width/2));height=Math.max(h,Math.ceil(height/2));
+  if(full){
+   do{
+    width=Math.max(w,Math.ceil(width/2));height=Math.max(h,Math.ceil(height/2));
+    sizes.push([width,height])
+   }while(width>w||height>h)
+  }else{
+   // Bound intermediate surfaces even for 4K sources and tiny windows.
+   while(width>4*w){
+    width=Math.ceil(width/2);height=Math.ceil(height/2);
+    sizes.push([width,height])
+   }
+   if(width!==2*w||height!==2*h)sizes.push([2*w,2*h]);
+   sizes.push([w,h])
+  }
+  for(const [x,y] of sizes){
    const layer=document.createElement('canvas');
-   layer.width=width;layer.height=height;
+   layer.width=x;layer.height=y;
    const ctx=layer.getContext('2d',{alpha:false});
    if(!ctx){resetLayers();failed=true;return}
-   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+   // Bilinear sampling at the center of each 2x2 block gives equal weights.
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=full?'high':'low';
+   if(!full&&x===2*w&&width>2*w)paired=ctx;
    layers.push(ctx)
-  }while(width>w||height>h);
+  }
   const output=layers.at(-1).canvas;
+  output.dataset.mode=full?'full':'window';
   output.hidden=true;output.className='downsample';output.setAttribute('aria-hidden','true');
   output.addEventListener('contextlost',()=>{if(output.isConnected){failed=true;resetLayers()}});
   v.after(output);

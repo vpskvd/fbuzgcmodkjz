@@ -10,12 +10,18 @@ internal sealed class WindowEdge : AlphaWindow
     (Size,int,Color,Color,bool) key;
     int pad;
 
+    // The host and the opening in the shadow must share the exact same pixels.
+    static int Inset(int y,int radius,bool moving){
+        if(y<0)return radius;
+        if(y>=radius)return 0;
+        double row=moving?y+.5:y;
+        double border=radius-Math.Sqrt(row*(2*radius-row));
+        return (int)(moving?Math.Round(border):Math.Ceiling(border));
+    }
     internal static Region Shape(Size size,int radius,bool moving=false){
         var result=new Region(new Rectangle(Point.Empty,size));
         for(int y=0;y<radius;y++){
-            double row=moving?y+.5:y;
-            double border=radius-Math.Sqrt(row*(2*radius-row));
-            int inset=(int)(moving?Math.Round(border):Math.Ceiling(border));
+            int inset=Inset(y,radius,moving);
             foreach(int top in new[]{y,size.Height-1-y}){
                 result.Exclude(new Rectangle(0,top,inset,1));
                 result.Exclude(new Rectangle(size.Width-inset,top,inset,1));
@@ -34,7 +40,7 @@ internal sealed class WindowEdge : AlphaWindow
                 var row=(int*)((byte*)data.Scan0+(y+pad)*data.Stride);
                 new Span<int>(row,w+2*pad).Clear();
                 int dy=Math.Max(0,radius-Math.Min(y,h-1-y));
-                int inset=dy>=radius?radius:(int)Math.Ceiling(radius-Math.Sqrt(radius*radius-dy*dy));
+                int inset=Inset(Math.Min(y,h-1-y),radius,moving);
                 for(int x=-pad;x<w+pad;x++){
                     if(y>=0&&y<h&&x>=inset&&x<w-inset){x=w-inset-1;continue;}
                     double dx=Math.Max(0,radius-.5-Math.Min(x,w-1-x)),v=Math.Max(0,dy-.5);
@@ -44,7 +50,6 @@ internal sealed class WindowEdge : AlphaWindow
                     // black shadow may travel independently of it.
                     double fill=moving?0:Math.Clamp(.5-d,0,1);
                     double shade=.28*Math.Exp(-8*Math.Pow(Math.Max(0,d)/pad,2));
-                    if(moving)shade*=Math.Clamp(d/3,0,1);
                     var c=x<w/2?left:right;
                     int a=(int)Math.Round(255*(fill+(1-fill)*shade));
                     row[x+pad]=(a<<24)|((int)Math.Round(fill*c.R)<<16)|((int)Math.Round(fill*c.G)<<8)|(int)Math.Round(fill*c.B);
