@@ -115,9 +115,7 @@ nav .transport,.pin .transport{fill:currentColor}
 #choices[data-menu=rate]{max-height:min(calc(100vh - 16px),calc(var(--option-h) * 8 + 2 * var(--float-pad)));min-width:106px;font-variant-numeric:tabular-nums}
 #choices [role=option]{cursor:pointer;justify-content:space-between;overflow-wrap:anywhere;white-space:normal;
  padding:5px var(--s) 5px 10px;font-size:var(--field-size)}
-#choices [role=option] svg{visibility:hidden;height:10px;width:10px}
-#choices [role=option][aria-selected=true]{color:var(--text)}
-#choices [role=option][aria-selected=true] svg{visibility:visible}
+#choices [role=option][aria-selected=true]{color:var(--text);background:var(--highlight)}
 #choices [aria-disabled=true]{opacity:.45;pointer-events:none}
 .pop.finder button:not([data-do=closeFind]){height:auto;white-space:normal;padding-block:6px;overflow-wrap:anywhere}
 @media(forced-colors:none){
@@ -161,7 +159,8 @@ nav .transport,.pin .transport{fill:currentColor}
 .workspace h2,nav h2,.group{font-weight:500;color:var(--dim)}
 .brand b{letter-spacing:.12px;font-weight:var(--bold)}
 .brand .mark{margin-left:-1px}
-.toolbar .sourceGroup .field{padding-inline:11px 9px;font-weight:var(--regular)}
+.toolbar .sourceGroup .field{padding-inline:11px 9px;font:var(--regular) var(--body)/18px var(--font);letter-spacing:var(--reading)}
+.workspace .control button[data-do=save].action{position:relative;bottom:var(--optical)}
 #pop.finder #find::placeholder{color:var(--caption)}
 #pop.finder #find{letter-spacing:.3px}
 [data-tone=light]{--regular:400;--medium:400}

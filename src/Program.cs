@@ -268,7 +268,7 @@ internal sealed partial class Shell:Form
     protected override void WndProc(ref Message m){
         if(m.Msg==0x231&&!expanded&&edge?.Visible==true){
             // During a native move loop the two top-level surfaces can be a frame apart.
-            inMove=true;edge.Hide();
+            inMove=true;edge.BeginMove(this);
         }
         if(m.Msg==0x232&&inMove){inMove=false;RefreshEdge();}
         if(m.Msg==0x112&&((long)m.WParam&0xfff0)==0xF120&&animating&&destination==Destination.Taskbar){

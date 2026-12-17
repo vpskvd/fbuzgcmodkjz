@@ -10,8 +10,8 @@
  --regular:400;--medium:500;--bold:600;--tight:1.28;--normal:1.45;
  --u:4px;--s:8px;--m:12px;--l:16px;--xl:20px;--xxl:24px;--g:28px;--xxg:36px;
  --trim-grip:8px;--trim-height:42px;--trim-radius:7px;--trim-dim:rgb(5 5 15 / 68%);--trim-line:2px;
- --hair:1px;--focus:1px;--r0:4px;--r:6px;--panel:16px;--round:999px;
- --button:30px;--big:34px;--compact:24px;--icon:13px;--mark:36px;--top:59px;--row:41.25px;--navrow:33px;--sidebar:178px;--control:125px;--source-width:89px;--source-long:124px;--workspace-gap:20px;--workspace-top:14px;--workspace-foot:15px;
+ --hair:1px;--focus:1px;--r0:4px;--r:6px;--panel:16px;--media-radius:11px;--round:999px;
+ --button:30px;--big:34px;--compact:24px;--icon:13px;--mark:36px;--top:59px;--row:41.25px;--navrow:33px;--sidebar:178px;--control:125px;--source-width:89px;--source-long:141px;--workspace-gap:20px;--workspace-top:14px;--workspace-foot:15px;
  --content:1250px;--prefs:1160px;--gutter:16px;--tile:181px;
  --fast:190ms;--time:280ms;--curve:cubic-bezier(.22,.62,.25,1);--motion:var(--fast) var(--curve)
 }

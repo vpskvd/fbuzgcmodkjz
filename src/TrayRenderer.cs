@@ -75,12 +75,12 @@ internal sealed class TrayPopup : ContextMenuStrip
     bool anchored;
 
     internal static Point Placement(Rectangle monitor,Rectangle area,Point cursor,Size size,int gap){
-        int x=cursor.X<area.Left+area.Width/2?area.Left+gap:area.Right-size.Width-gap;
+        int x=cursor.X-size.Width/2;
         int y=area.Bottom-size.Height-gap;
         if(cursor.Y<area.Top){y=area.Top+gap;}
         else if(cursor.X<area.Left||cursor.X>=area.Right){
             x=cursor.X<area.Left?area.Left+gap:area.Right-size.Width-gap;
-            y=cursor.Y<area.Top+area.Height/2?area.Top+gap:area.Bottom-size.Height-gap;
+            y=cursor.Y-size.Height/2;
         }else if(cursor.Y<area.Bottom){
             // Auto-hidden taskbar without a reserved work area.
             x=cursor.X-size.Width/2;
@@ -126,8 +126,8 @@ internal sealed class TrayPopup : ContextMenuStrip
         var watch=System.Diagnostics.Stopwatch.StartNew();
         try{
             while(id==animation&&Visible&&!IsDisposed){
-                double t=Math.Min(1,watch.Elapsed.TotalMilliseconds/155);
-                Opacity=1-.92*Math.Pow(1-t,3);
+                double t=Math.Min(1,watch.Elapsed.TotalMilliseconds/260);
+                Opacity=.08+.92*t*t*(3-2*t);
                 if(t>=1)break;
                 var start=watch.ElapsedMilliseconds;
                 if(await Task.Run(DwmFlush)!=0||watch.ElapsedMilliseconds-start<2)await Task.Delay(8);

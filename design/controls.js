@@ -65,7 +65,7 @@ function openChoice(field,keyboard=false){
  activeChoice={source,field,cursor:source.selectedIndex};
  field.setAttribute('aria-expanded','true');
  choices.setAttribute('aria-label',source.getAttribute('aria-label'));
- choices.innerHTML=Array.from(source.options,(o,i)=>'<div id="option-'+i+'" role="option" aria-selected="'+o.selected+'" aria-disabled="'+o.disabled+'" data-index="'+i+'"><span>'+esc(o.textContent)+'</span>'+icon('check')+'</div>').join('');
+ choices.innerHTML=Array.from(source.options,(o,i)=>'<div id="option-'+i+'" role="option" aria-selected="'+o.selected+'" aria-disabled="'+o.disabled+'" data-index="'+i+'"><span>'+esc(o.textContent)+'</span></div>').join('');
  choices.style.setProperty('--anchor',Math.ceil(pos.width)+'px');
  choices.dataset.menu=source.id;choices.hidden=false;
  const h=choices.offsetHeight,w=choices.offsetWidth;
