@@ -127,10 +127,13 @@ internal sealed partial class Shell{
             }
             if(Environment.GetCommandLineArgs().Contains("--grips")){
                 await Wait("clips.length>0");
+                if(small)await Js("change('theme','light')");
                 await Js("player(clips[0],true);video.muted=true");
                 await Wait("editing&&video.duration>0&&stripVideo===null&&nativeShown");
                 for(int n=0;n<150&&!trimStrip.Visible;n++)await Task.Delay(50);
                 if(!trimStrip.Visible)throw new Exception("Native timeline unavailable");
+                await Wait("getComputedStyle($('.frames')).borderRadius==='4px'&&getComputedStyle($('#a')).borderTopLeftRadius==='4px'&&getComputedStyle($('#b')).borderTopRightRadius==='4px'");
+                Checks.Log("PASS matching 4 px film and grip radii "+trimStrip.BackColor);
                 trimStrip.ProbeDrag(true);await Wait("lo>0&&!scrub");
                 trimStrip.ProbeDrag(false);await Wait("hi<video.duration&&!scrub");
                 trimStrip.ProbeHead();

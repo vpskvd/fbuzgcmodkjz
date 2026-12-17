@@ -1,3 +1,7 @@
+# Retracement 1.5.1
+
+The timeline and blue grips share a smaller 4 px outer radius in the Windows control and web fallback. The video and crop stay at 11 px. Focused offscreen QA passed in both themes, including outer corner pixels, both grip positions, 120 playhead repaints per theme and fullscreen entry.
+
 # Retracement 1.5.0
 
 Windowed playback, editing and fullscreen use a single video surface. Holding the playhead no longer swaps a filtered canvas for the decoder output. The right button still inspects original pixels. A seek updates the requested time once, and playback after a paused keyboard jump advances the progress control. Crop geometry uses the video's fractional dimensions. The selected option in a list uses bright text and a soft glow.

@@ -44,7 +44,7 @@ internal sealed class TrimStrip : Control
         if(!web.ClientRectangle.Contains(bounds)||bounds.Width is <60 or >6500||bounds.Height is <12 or >300)return;
         scale=m.GetProperty("scale").GetSingle();
         if(!float.IsFinite(scale)||scale is <.25f or >6)return;
-        grip=8*scale;radius=7*scale;
+        grip=8*scale;radius=4*scale;
         minimum=m.GetProperty("minimum").GetDouble();
         if(minimum is <=0 or >1||bounds.Width<=2*grip)return;
         epoch=Read("epoch");serial=0;Sync(m);
