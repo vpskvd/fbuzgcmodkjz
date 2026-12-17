@@ -66,6 +66,9 @@ internal sealed partial class Shell:Form
     bool ready,quitting,busy,polling,registered,expanded,requestedExit;
     FormWindowState previous;
     Rectangle before;
+    Rectangle priorWorkArea;
+    int priorDpi;
+    double priorZoom;
     int scanVersion;
     string? lastFile;
     long savedAt=-3000;
@@ -74,6 +77,7 @@ internal sealed partial class Shell:Form
     public Shell(bool background){
         Text="Retracement";Icon=normal; BackColor=web.DefaultBackgroundColor;
         FormBorderStyle=FormBorderStyle.None;
+        Opacity=0;
         StartPosition=FormStartPosition.CenterScreen;
         MaximizeBox=false;
         Controls.Add(web);
@@ -99,13 +103,13 @@ internal sealed partial class Shell:Form
         devices.DevicesChanged+=()=>Dispatch(()=>{if(ready)ScheduleHardware();});
         Shown+=async(_,_)=>{
             SetWindowChrome();
-            if(background)Hide();
+            if(background)Hide();else _=EnsureStartupVisible();
             try{await Initialize();}catch(Exception e){
                 MessageBox.Show("Could not load the interface. Check Microsoft Edge WebView2 Runtime.\n"+e.Message,"Retracement");
                 await Quit();
             }
         };
-        Resize+=(_,_)=>{RefreshEdge();if(WindowState==FormWindowState.Minimized)Send("suspend");MemoryTarget();};
+        Resize+=(_,_)=>OnWindowSize();
         VisibleChanged+=(_,_)=>{if(!Visible)hint?.Dismiss(true);RefreshEdge();MemoryTarget();};
         Deactivate+=(_,_)=>hint?.Dismiss(true);
         LocationChanged+=(_,_)=>{hint?.Dismiss(true);if(edge?.Visible==true)edge.MoveWith(this);};
@@ -117,7 +121,7 @@ internal sealed partial class Shell:Form
             else Dispatch(()=>_=Quit());
         };
         FormClosed+=(_,_)=>{
-            edge?.Dispose();edge=null;
+            ++motionId;edge?.Dispose();edge=null;
             updateLifetime.Cancel();updateLifetime.Dispose();
             hint?.Dispose();hint=null;desktopCard?.Dispose();desktopCard=null;
             pulse.Dispose();updates.Dispose();watch?.Dispose();devices.Dispose();
@@ -187,13 +191,14 @@ internal sealed partial class Shell:Form
         if(requestedExit)return;
         if(!Visible)Show();
         if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        if(Opacity<1||animating)Transition(Destination.Studio);
         Activate();BringToFront();
         if(ready){web.Focus();_=Safe(Scan);_=Safe(Poll);}
     }
     void ToTray(){
         if(expanded)Full(false);
-        Send("suspend");Hide();
-        if(recorder!=null)Notice("Capture is on. Use the tray menu to stop.");
+        if(WindowState==FormWindowState.Minimized){Hide();return;}
+        Transition(Destination.Tray);
     }
     async Task Quit(bool restart=false){
         if(quitting || requestedExit)return;
@@ -222,6 +227,7 @@ internal sealed partial class Shell:Form
         expanded=on;
         if(on){
             previous=WindowState;before=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+            priorDpi=DeviceDpi;priorWorkArea=Screen.FromControl(this).WorkingArea;priorZoom=web.ZoomFactor;
             var target=Screen.FromControl(this).Bounds;
             hint?.Dismiss(true);
 #if QA
@@ -230,11 +236,22 @@ internal sealed partial class Shell:Form
             MinimumSize=Size.Empty;MaximumSize=Size.Empty;web.ZoomFactor=1;
             WindowState=FormWindowState.Normal;FormBorderStyle=FormBorderStyle.None;Bounds=target;
         }else{
-            Bounds=before;FitMenu();WindowState=previous;
+            Bounds=before;
+            if(priorDpi!=DeviceDpi||priorWorkArea!=Screen.FromControl(this).WorkingArea)FitMenu();
+            else{
+                web.ZoomFactor=priorZoom;
+#if !QA
+                MinimumSize=MaximumSize=Size;
+#endif
+            }
+            WindowState=previous;
         }
         SetWindowChrome();Send("full",expanded);
     }
     protected override void WndProc(ref Message m){
+        if(m.Msg==0x112&&((long)m.WParam&0xfff0)==0xF020&&Visible&&ready&&!quitting&&WindowState==FormWindowState.Normal){
+            Transition(Destination.Taskbar);return;
+        }
         if(m.Msg==0xA3 && m.WParam==2 || m.Msg==0x112 && ((long)m.WParam&0xfff0)==0xF030)return;
         if(m.Msg==0x312 && m.WParam==71){if(ready&&!requestedExit)Dispatch(()=>_=Safe(Save));return;}
         base.WndProc(ref m);

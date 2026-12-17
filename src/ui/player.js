@@ -10,13 +10,13 @@ function player(c,edit){
  $('#view').classList.remove('library-view');
  $('#view').innerHTML=
   '<div class="movie-head split">'+title+'<div class="bar" id="movieActions"></div></div>'+
-  '<div class="stage"><video playsinline></video><div id="crop" hidden tabindex="0" role="group" aria-label="Crop area. Arrow keys move, Shift plus arrow keys resize.">'+cropMarks+'</div><div id="playerError">Opening video…</div></div>'+
+  '<div class="stage"><video playsinline></video><div id="crop" hidden tabindex="0" role="group" aria-label="Crop area. Arrow keys move, Shift plus arrow keys resize.">'+cropMarks+'</div><span class="trim-stamp" aria-hidden="true"></span><div id="playerError">Opening video…</div></div>'+
   '<div class="deck surface"><div class="playerbar">'+ib('play','play','Play or pause','primary')+
   '<time id="elapsed">00:00</time><input type="range" min="0" max="1" step="0.001" value="0" id="seek" aria-label="Position"><time id="total">--:--</time>'+
   '<div class="ratio bar" hidden>'+ratio+'</div>'+
   ib('mute','sound','Mute or unmute')+'<input type="range" id="volume" min="0" max="1" step="0.01" aria-label="Volume">'+speed+ib('full','expand','Full screen')+'</div>'+
   '<div id="edit" hidden><div class="track"><div class="frames"><canvas aria-hidden="true"></canvas><div id="band"></div></div><div id="head" hidden></div><button id="a" aria-label="Start of selection"></button><button id="b" aria-label="End of selection"></button></div>'+
-  '<div class="rangeTime">'+seconds('from','Start',0)+seconds('to','End',.15)+'<span class="duration"><time id="length" aria-label="Selection duration"></time></span>'+ib('resetEdit','undo','Reset trim and crop')+'</div></div>'+
+  '<div class="rangeTime"><div class="bounds">'+seconds('from','Start',0)+seconds('to','End',.15)+'</div><span class="duration">Duration <time id="length" aria-label="Selection duration"></time></span>'+ib('resetEdit','undo','Reset trim and crop')+'</div></div>'+
   '<div class="row" id="task" hidden><progress class="grow" max="100"></progress><span id="pct"></span>'+btn('cancel','Cancel')+'</div></div>';
  const v=video=$('video');movieActions();refreshFull();
  v.volume=Math.min(1,Math.max(0,Number(localStorage.getItem('vol')??1)||0));v.muted=localStorage.getItem('mute')==='1';volumeUI();
@@ -127,10 +127,10 @@ function buildStrip(source){
  stopStrip();
  const canvas=$('.frames canvas');
  const ctx=canvas.getContext('2d',{alpha:false});
- if(!ctx||!source.videoWidth)return;
- const count=9,h=78,w=Math.max(1,Math.round(h*canvas.clientWidth/Math.max(1,canvas.clientHeight)/count)),scale=Math.max(w/source.videoWidth,h/source.videoHeight);
+ if(!ctx||!source.videoWidth||!canvas.clientHeight)return;
+ const count=clamp(Math.round(canvas.clientWidth/Math.max(1,canvas.clientHeight)/1.5),7,15),h=Math.ceil(canvas.clientHeight*Math.max(2,devicePixelRatio)),w=Math.max(1,Math.round(h*canvas.clientWidth/Math.max(1,canvas.clientHeight)/count)),scale=Math.max(w/source.videoWidth,h/source.videoHeight);
  canvas.classList.remove('ready');delete canvas.dataset.frames;
- canvas.width=w*count;canvas.height=h;
+ canvas.width=w*count;canvas.height=h;ctx.imageSmoothingQuality='high';
  const dw=source.videoWidth*scale,dh=source.videoHeight*scale;
  const decoder=stripVideo=document.createElement('video');
  let i=0;
@@ -154,8 +154,9 @@ function buildStrip(source){
 function resetEdit(){lo=0;hi=video.duration;$('#ratio').value=0;syncChoice($('#ratio'));setAspect(0);rangeUI()}
 function rangeUI(){
  $('#head').hidden=true;
- const a=100*lo/video.duration,b=100*hi/video.duration;
- $('#band').style.left=$('#a').style.left=a+'%';$('#b').style.left=b+'%';$('#band').style.width=b-a+'%';
+ const bar=$('.track');
+ bar.style.setProperty('--start',lo/video.duration);
+ bar.style.setProperty('--end',hi/video.duration);
  $('#from').value=lo.toFixed(2);$('#to').value=hi.toFixed(2);$('#length').textContent=time(hi-lo,true);position()
 }
 const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
@@ -172,17 +173,22 @@ function trackDrag(e){
  // The enlarged targets may overlap on very short selections. Keep both ends accessible.
  const t0=timeAt(e.clientX);
  const id=['a','b'].includes(e.target.id)?(Math.abs(t0-lo)<Math.abs(t0-hi)?'a':'b'):'';
- const delta=id==='a'?lo-t0:id==='b'?hi-t0:0;
+ const initial=id==='a'?lo:hi;
  bar.setPointerCapture(e.pointerId);
+ bar.dataset.drag=id||'seek';
  const drag=p=>{
-  const t=timeAt(p.clientX)+delta;
-  if(id){trim(id==='a',t);return}
-  video.currentTime=clamp(t,lo,hi);
-  // Only an explicit frame selection has an indicator. Never paint over an edge.
-  $('#head').hidden=t<=lo||t>=hi;
-  position()
+  if(p.pointerId!==e.pointerId)return;
+  if(id)trim(id==='a',initial+(p.clientX-e.clientX)*video.duration/box.width);
+  else{
+   const t=clamp(timeAt(p.clientX),lo,hi);
+   video.currentTime=t;
+   $('#head').hidden=Math.min(t-lo,hi-t)*box.width/video.duration<=1;
+   position()
+  }
+  const stamp=id==='a'?lo:id==='b'?hi:video.currentTime;
+  $('.trim-stamp').textContent=time(stamp,true)
  };
- bar.onpointermove=drag;bar.onlostpointercapture=()=>bar.onpointermove=null;drag(e)
+ bar.onpointermove=drag;bar.onlostpointercapture=()=>{bar.onpointermove=null;delete bar.dataset.drag};drag(e)
 }
 function setAspect(r){
  aspect=r;let w=video.videoWidth,h=video.videoHeight;
@@ -223,10 +229,11 @@ function moveCrop(e){
 }
 function progress(val){
  if(!clip)return;exporting=val!==null;
- if(exporting)stopStrip();else if(editing)buildStrip(video);
+ if(exporting)stopStrip();
  $('.ratio').hidden=exporting||!editing;
  $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
  $('#crop').hidden=exporting||!editing;
+ if(!exporting&&editing)buildStrip(video);
  $('#pct').textContent=Math.round(val)+'%';$('progress').value=val;
  $('[data-do=return]').disabled=exporting;movieActions();layoutCrop();
 }

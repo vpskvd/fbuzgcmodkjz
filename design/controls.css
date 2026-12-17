@@ -150,9 +150,9 @@ nav .transport,.pin .transport{fill:currentColor}
  .workspace .surface,.prefs .surface,.pop:not(.finder),#work{border-radius:18px;corner-shape:superellipse(1.42)}
  #work{border-radius:18px 0 0 18px}
 }
-#pop.finder [data-do=closeFind]{height:28px;width:28px;top:4px;right:6px;border-radius:7px}
+#pop.finder [data-do=closeFind]{position:absolute;display:flex;align-items:center;justify-content:center;top:5px;right:5px;margin:0;padding:0;width:26px;height:26px;min-height:0;border:0;border-radius:var(--r)}
 #pop.finder [data-do=closeFind] svg{width:14px;height:14px;max-width:none}
-#pop.finder [data-do=closeFind]{color:var(--quiet);background:color-mix(in srgb,var(--hover) 38%,transparent)}
+#pop.finder [data-do=closeFind]{color:var(--quiet);background:transparent}
 #pop.finder [data-do=closeFind]:hover{color:var(--text);background:var(--hover)}
 #pop.finder{box-shadow:var(--panel-rim),0 2px 9px #0002}
 .control .field>.trim{letter-spacing:.22px}

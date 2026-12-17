@@ -101,7 +101,6 @@ body.full{display:block}body.full #rail,body.full header{display:none}body.full 
 #alert>span{text-box:trim-both cap alphabetic;line-height:18px}
 #pop.finder{position:fixed;inset:auto;top:11px!important;left:calc(var(--sidebar) + 13px)!important;width:calc(100vw - var(--sidebar) - 28px);background:var(--surface);border-radius:11px;box-shadow:var(--panel-rim),var(--shadow);border:0;padding:0}
 #pop.finder #find{height:36px;margin:0;padding:0 40px 0 11px;background:transparent;border:none;outline:0;font-size:var(--lead)}
-#pop.finder [data-do=closeFind]{position:absolute;top:2px;right:4px;width:32px;justify-content:center;padding:0}
 #pop.finder #matches:not(:empty){padding:var(--s);border-top:1px solid var(--stroke)}
 header:has(~ main) {position:relative}
 header>*{transition:opacity var(--motion)}

@@ -13,6 +13,43 @@ internal sealed partial class Shell{
         await core.ExecuteScriptAsync("change('captureTarget','SpecificWindows');document.title='Layout preview';$('#arm').disabled=true;");
         Text="Retracement · Layout preview";
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="ShowWindow")]
+    static extern bool RestoreWithoutActivation(IntPtr hwnd,int command);
+
+    async Task TestTransitions(){
+        async Task Settled(){
+            for(int i=0;animating&&i<120;i++)await Task.Delay(16);
+            if(animating)throw new Exception("Stuck transition");
+        }
+        await Settled();
+        if(Opacity!=1||offset!=0)throw new Exception("Startup surface");
+        var origin=Location;
+        Checks.Log($"Startup frames {motionFrames}, OS animation preference {SystemInformation.IsMinimizeRestoreAnimationEnabled}");
+        motionFrames=0;
+        var minimize=Message.Create(Handle,0x112,new IntPtr(0xF020),IntPtr.Zero);
+        WndProc(ref minimize);
+        await Settled();
+        if(WindowState!=FormWindowState.Minimized||edge?.Visible==true)throw new Exception("Minimize did not complete");
+        int down=motionFrames;motionFrames=0;
+        RestoreWithoutActivation(Handle,4);
+        await Task.Delay(50);await Settled();
+        if(WindowState!=FormWindowState.Normal||Opacity!=1||offset!=0||Location!=origin||edge?.Visible!=true)throw new Exception($"Restore {WindowState} alpha {Opacity}, offset {offset}, {origin} to {Location}");
+        Checks.Log($"PASS taskbar and restore, {down} / {motionFrames} submitted frames, origin retained");
+        if(!SystemInformation.HighContrast){
+            if(down<2||motionFrames<2)throw new Exception("Missing taskbar transition");
+            Transition(Destination.Taskbar);
+            await Task.Delay(46);
+            Transition(Destination.Studio);
+            await Settled();
+            if(WindowState!=FormWindowState.Normal||Opacity!=1||Location!=origin)throw new Exception("Reversed transition");
+            Checks.Log("PASS interrupted minimize returned to original position");
+        }
+        ToTray();await Settled();
+        if(Visible||edge?.Visible==true)throw new Exception("Tray surface visible");
+        Show();Transition(Destination.Studio);await Settled();
+        if(!Visible||Opacity!=1||Location!=origin||edge?.Visible!=true)throw new Exception("Tray restore");
+        Checks.Log("PASS tray hide and restore");
+    }
     internal async Task Snapshots(bool small){
         var watchTime=Stopwatch.StartNew();
         try{
@@ -23,6 +60,7 @@ internal sealed partial class Shell{
             }
             await Wait("!!document.querySelector('#clock')");
             Checks.Log("First home "+Program.SinceStart.ElapsedMilliseconds+" ms; hotkey registered "+registered);
+            if(ShowWithoutActivation)await TestTransitions();
             if(small)Size=new(776,540);
             await Js("window.errors=[];addEventListener('error',e=>errors.push(e.message));");
             async Task Snap(string id,string code=""){
@@ -49,8 +87,8 @@ internal sealed partial class Shell{
             }
             await Snap("indicator","$('#live').hidden=false;$('#live').innerHTML='<span>Recording</span>'");
             await Js("statusLabel()");
-            await Wait("document.fonts.check('500 12.5px Retracement')&&getComputedStyle(document.body).textRendering.toLowerCase()==='geometricprecision'");
-            Checks.Log("PASS studio typeface and precision text rendering");
+            await Wait("document.fonts.check('500 12.5px Retracement')&&getComputedStyle(document.body).textRendering.toLowerCase()==='auto'");
+            Checks.Log("PASS studio typeface and native text hinting");
 
 
             void MenuImage(string name){
@@ -164,9 +202,20 @@ internal sealed partial class Shell{
             Checks.Log("PASS antialiased corners and Reserve label, Khanda emblem and default Display");
             await Js("window.queryTerm=q=>{finder();$('#find').value=q;$('#find').dispatchEvent(new InputEvent('input'))}");
             await Snap("searchBar","finder()");
+            await Js("""
+                window.searchAligned=()=>{
+                  const btn=$('[data-do=closeFind]'), r=btn.getBoundingClientRect(), box=$('#find').getBoundingClientRect(), svg=btn.querySelector('svg').getBoundingClientRect();
+                  return r.width===r.height&&Math.abs(r.top-box.top-5)<.51&&Math.abs(box.bottom-r.bottom-5)<.51&&Math.abs(box.right-r.right-5)<.51&&
+                    Math.abs(svg.top+svg.height/2-r.top-r.height/2)<.51&&Math.abs(svg.left+svg.width/2-r.left-r.width/2)<.51
+                }
+                """);
+            Checks.Log("Search geometry "+await Js("[$('#find'),$('[data-do=closeFind]'),$('[data-do=closeFind] svg')].map(e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height]})"));
+            await Wait("searchAligned()");
+            Checks.Log("PASS centered search close target and icon with 5 px insets");
             await Wait("$('#find').placeholder==='Search'&&$('#find').offsetHeight===36&&$('#find').offsetWidth===innerWidth-$('#rail').offsetWidth-28");
             await Js("dismiss()");
             await Snap("find","queryTerm('fps')");
+            await Wait("searchAligned()");
             await Wait("found[0].name==='Frame Rate'&&ranked('qualty')[0].name==='Quality'&&ranked('microphne')[0].name==='Microphone'&&ranked('check update')[0].name==='Check Update'");
             await Js("queryTerm('theme');$('#matches button').click()");
             await Wait("tab==='app'&&page==='settings'&&!$('#preferences').inert&&!transition");
@@ -250,7 +299,7 @@ internal sealed partial class Shell{
             Checks.Log("PASS Alt + F10 in picker, held shortcut modifiers, key release and cancel");
             await Js("""
                 window.beforeRelease=release;window.beforeStat=stats;
-                release={available:true,version:'1.4.5',message:'v1.4.5'};running=true;stats={ms:5000};
+                release={available:true,version:'1.4.6',message:'v1.4.6'};running=true;stats={ms:5000};
                 paintUpdate();enableApply();$('[data-do=update]').click()
                 """);
             await Wait("$('dialog').open&&$('#keepBuffer').checked&&!$('[data-do=update]').disabled");
@@ -376,18 +425,19 @@ internal sealed partial class Shell{
                 if(Bounds!=normal||Region==null||this.edge?.Visible!=true)throw new Exception("Window not restored");
                 Checks.Log("PASS full + return");}
                 await Js("$('[data-do=beginEdit]').click();$('#ratio').nextElementSibling.click();$('#choices [data-index=\"4\"]').click();trim(true,.3)");
-                await Wait("$('.frames canvas.ready')?.dataset.frames==='9'&&stripVideo===null&&$('#seek').hidden&&$('#edit').offsetHeight>0");
+                await Wait("Number($('.frames canvas.ready')?.dataset.frames)===Math.round($('.frames').clientWidth/$('.frames').clientHeight/1.5)&&stripVideo===null&&$('#seek').hidden&&$('#edit').offsetHeight>0");
                 await Wait("!!$('#ratio').nextElementSibling.offsetWidth&&aspect===1&&$('#ratio').nextElementSibling.innerText==='1:1'");
                 await Js("window.originalRange=[lo,hi];typeNumber($('#from'),'');typeNumber($('#to'),'')");
                 await Wait("$('#from').value===lo.toFixed(2)&&$('#to').value===hi.toFixed(2)&&originalRange[0]===lo&&originalRange[1]===hi");
                 Checks.Log("PASS empty trim fields restore both boundaries");
                 await Snap("editor");
-                await Wait("$('#head').hidden&&$('#a').offsetWidth===6&&$('[data-do=export]').innerText==='Save'");
+                await Wait("$('#head').hidden&&$('#a').offsetWidth===8&&$('[data-do=export]').innerText==='Save'");
                 Checks.Log("PASS no marker on editor entry or trim");
                 await Wait("$('.deck').getBoundingClientRect().bottom<=innerHeight&&$('.rangeTime').scrollWidth<=$('.rangeTime').clientWidth+1");
                 await Js("window.origCrop=JSON.stringify(crop);window.origVideo=video;$('#crop').classList.add('moving');$('[data-do=full]').click()");
                 await Wait("full&&!$(\u0027#rail\u0027).offsetWidth&&innerWidth>800&&$('#crop').offsetWidth>0&&editing&&$('.stage').getBoundingClientRect().bottom<=$('.deck').getBoundingClientRect().top");
                 if(Region!=null)throw new Exception("Fullscreen region");
+                await Wait("$('.frames canvas.ready')?.dataset.frames>9&&stripVideo===null");
                 await Snap("fullEdit");
                 await Wait("$('.track').offsetHeight<=50");
                 await Wait("getComputedStyle($('#crop'),'::before').content==='none'&&$('.deck').getBoundingClientRect().bottom<=innerHeight");
@@ -395,7 +445,7 @@ internal sealed partial class Shell{
                 await Wait("!full&&innerWidth<=800&&editing&&origVideo===video&&JSON.stringify(crop)===origCrop&&lo===.3&&aspect===1");
                 if(Bounds!=normal)throw new Exception("Editor restore");
                 Checks.Log("PASS editor full, no grid, ESC, position and trim retained");
-                Checks.Log("PASS nine real frames, single timeline, crop, deck bounds and preview decoder release");
+                Checks.Log("PASS adaptive filmstrip, single timeline, crop, deck bounds and preview decoder release");
                 var track=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const b=$('.track').getBoundingClientRect();return [b.x,b.y+b.height/2,b.width]})()"))!;
                 async Task Mouse(string type,double fraction){
                     await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type,x=track[0]+track[2]*fraction,y=track[1],button="left",buttons=type=="mouseReleased"?0:1,clickCount=1}));
@@ -409,7 +459,16 @@ internal sealed partial class Shell{
                 await Mouse("mousePressed",.4);await Mouse("mouseReleased",.4);
                 await Wait("video.paused&&!$('#head').hidden");
                 Checks.Log("PASS 2 px accent marker only on selected frame, paused on scrub and hidden on play");
-                await Mouse("mousePressed",1);await Mouse("mouseMoved",.72);await Mouse("mouseReleased",.72);
+                await Mouse("mousePressed",1);await Mouse("mouseMoved",.72);
+                await Wait("$('.track').dataset.drag==='b'&&$('.trim-stamp').textContent===time(hi,true)");
+                await Snap("trimming");
+                await Mouse("mouseReleased",.72);
+                await Wait("!$('.track').hasAttribute('data-drag')&&Math.abs($('#a').getBoundingClientRect().right-$('#band').getBoundingClientRect().left)<.1&&Math.abs($('#b').getBoundingClientRect().left-$('#band').getBoundingClientRect().right)<.1");
+                await Snap("trimmed");
+                await Js("window.savedTrim=[lo,hi];trim(true,hi-.15)");
+                await Wait("$('#b').getBoundingClientRect().left>$('#a').getBoundingClientRect().right");
+                await Js("trim(true,savedTrim[0]);trim(false,savedTrim[1])");
+                Checks.Log("PASS seamless handles, drag timestamp and release");
                 await Wait("Math.abs(hi/video.duration-.72)<.01");
                 await Wait("$('#head').hidden");
                 await Mouse("mousePressed",.5);await Mouse("mouseReleased",.5);

@@ -120,6 +120,7 @@ internal sealed partial class Shell
         switch(op){
             case "ready":
                 ready=true;MemoryTarget();Snapshot();Map();
+                if(Visible&&Opacity<1&&!animating)Transition(Destination.Studio);
                 if(!registered)Notice("Shortcut in use. Choose another in Application.",true);
                 if(Store.Warning!=null)Notice(Store.Warning,true);
                 _=Safe(Hardware);await Scan();await Poll();break;
@@ -157,7 +158,7 @@ internal sealed partial class Shell
                 using(var dialog=new FolderBrowserDialog{Description="Choose a clip folder for Retracement",UseDescriptionForTitle=true,InitialDirectory=config.SaveDestination}){
                     if(dialog.ShowDialog(this)==DialogResult.OK){chosen=dialog.SelectedPath;Send("folder",chosen);}
                 }break;
-            case "min":WindowState=FormWindowState.Minimized;break;
+            case "min":Transition(Destination.Taskbar);break;
             case "close":Dispatch(Close);break;
             case "appearance":
                 var changes=m.GetProperty("config");

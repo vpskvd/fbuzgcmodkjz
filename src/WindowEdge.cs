@@ -55,7 +55,7 @@ internal sealed class WindowEdge : AlphaWindow
             if(!Upload(surface)){key=default;return false;}
             key=next;
             owner.Region=Shape(owner.Size,radius);
-            if(!DrawAt(new(owner.Left-pad,owner.Top-pad),surface.Size,255)){key=default;return false;}
+            if(!DrawAt(new(owner.Left-pad,owner.Top-pad),surface.Size,(byte)Math.Round(255*owner.Opacity))){key=default;return false;}
         }
         MoveWith(owner);
         if(!Visible)Show(owner);
@@ -64,6 +64,10 @@ internal sealed class WindowEdge : AlphaWindow
     internal void MoveWith(Form owner){
         if(!owner.Visible||owner.WindowState==FormWindowState.Minimized){Hide();return;}
         Location=new(owner.Left-pad,owner.Top-pad);
+    }
+    internal void BlendWith(Form owner){
+        if(!Visible||key==default)return;
+        DrawAt(new Point(owner.Left-pad,owner.Top-pad),new Size(key.Item1.Width+2*pad,key.Item1.Height+2*pad),(byte)Math.Round(255*owner.Opacity));
     }
     internal void ResetEdge(){Hide();key=default;ReleaseImage();}
 }

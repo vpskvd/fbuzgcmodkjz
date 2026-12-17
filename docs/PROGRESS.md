@@ -1,3 +1,11 @@
+# Retracement 1.4.5
+
+The borderless host now animates opening, minimizing, restoring and hiding to the tray in-process. No Windows preferences are changed. The host checks for high contrast and uses a short opacity and position transition otherwise. Fullscreen exit restores the original window and WebView zoom on an unchanged screen. When the work area or DPI changes, it fits the available space again.
+
+The trim selection has connected end caps, an adaptive strip of decoded frames, a time readout on the preview during a drag and grouped time inputs. Native text hinting with grayscale smoothing uses stronger small text weights. The search close target is square and has matching 5 px insets.
+
+The automated offscreen Windows tests ran at 800 x 638 and 776 x 540 with 1920 x 1080 fullscreen. The regular run submitted 28 startup, 25 minimize and 30 restore frames. Counts measure application submissions, not display refreshes. The tests covered the Windows minimize command, immediate reversal, tray hide and show, search geometry, drag time, playback, reset and 360 x 360 MP4 export. The first compact test exposed a fullscreen bounds regression. After the fix the test passed. A separate QA run had a reserved shortcut conflict and was repeated with an available shortcut. The Rust suite passed 74 checks. The offline suite passed 33 checks. No live game, installation or signed upgrade test was performed.
+
 # Retracement 1.4.4
 
 Windows x64. The display and game recorder keeps the existing profile and shortcuts. Duration and Reserve accept temporary empty input. Blur or Enter restores the last valid value if the edit is incomplete. Escape undoes the edit. The editor restores empty time boundaries. Reserve uses GB. Its unit appears in the tooltip. The native window has a 16 logical pixel radius with a click-through, antialiased edge. Fullscreen clears both the shape and the shadow.
