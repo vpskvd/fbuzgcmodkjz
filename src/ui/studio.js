@@ -197,14 +197,16 @@ function run(el){
   const favorite=op==='favorites';
   if(page==='library'){
    if(onlyStar===favorite)break;
-   transition?.skipTransition();
-   closeChoices();hideTip();
-   onlyStar=favorite;
-   nav();
-   $('#view .heading h1').textContent=favorite?'Favorites':'All Clips';
-   limit=48;
-   drawClips();
-   $('#results').scrollTop=0;
+   hideTip();
+   route(()=>{
+    if(page!=='library')return;
+    onlyStar=favorite;
+    nav();
+    $('#view .heading h1').textContent=favorite?'Favorites':'All Clips';
+    limit=48;
+    drawClips();
+    $('#results').scrollTop=0;
+   });
    break
   }
   const target=()=>route(()=>{
@@ -282,6 +284,7 @@ chrome.webview.addEventListener('message',e=>{
  const {type,data:d}=e.data;
  switch(type){
  case 'trimDrag':nativeDrag(d);break;
+ case 'trimLayout':stripKey='';scheduleStrip();break;
  case 'trayType':prepareTray(d);break;
  case 'profile':{
   const fresh=!cfg;cfg=d.config;startup=d.startup;registered=d.registered;stars=d.stars;running=d.running;version=d.version;
@@ -329,7 +332,7 @@ chrome.webview.addEventListener('message',e=>{
  case 'deleted':if(page==='watch'&&clip?.id===d)go('library',null,true);break;
  case 'progress':progress(d);break;
  case 'exported':exporting=false;editing=false;search=game='';onlyStar=false;sort='new';go('library',null,true);break;
- case 'full':full=d;document.body.classList.toggle('full',d);closeChoices();refreshFull();showControls();requestAnimationFrame(layoutCrop);break;
+ case 'full':full=d;document.body.classList.toggle('full',d);closeChoices();refreshFull();showControls();requestAnimationFrame(()=>{layoutCrop();scheduleStrip()});break;
  case 'suspend':video?.pause();break;
  case 'navigate':go(d);break;
  case 'askStop':stopBox();break;

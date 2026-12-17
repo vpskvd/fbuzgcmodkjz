@@ -12,7 +12,7 @@ internal sealed class TrimStrip : Control
     internal Action<object>? Notify;
     Bitmap? film,dimmed;
     string? encoded;
-    readonly System.Diagnostics.Stopwatch paintClock=System.Diagnostics.Stopwatch.StartNew();
+    string? cachedClip;
     int generation;
     string? cacheKey;
     Bitmap? cached;
@@ -50,11 +50,34 @@ internal sealed class TrimStrip : Control
         epoch=Read("epoch");serial=0;Sync(m);
         BackColor=Tone("surface");accent=Tone("accent");hot=Tone("hot");ink=Tone("ink");
         int token=generation;
-        string key=clip.Id+"-"+clip.Stamp+"-"+bounds.Size;
+        string identity=clip.Id+"-"+clip.Stamp;
+        string key=identity+"-"+bounds.Size;
+        Bounds=bounds;
+        // The input surface exists immediately, including during a fullscreen
+        // resize. Loading a new sheet only swaps its background.
         if(key!=cacheKey||cached==null){
+            using(var interim=new Bitmap(Width,Height)){
+                using(var g=Graphics.FromImage(interim)){
+                    g.Clear(Color.FromArgb(43,43,56));
+                    if(cachedClip==identity&&cached!=null)g.DrawImage(cached,ClientRectangle);
+                }
+                SetBackground(interim);
+            }
+            BringToFront();Show();
             var size=bounds.Size;
             Bitmap? next;
-            try{next=await Task.Run(()=>BuildSheet(clip.Path,size,token));}
+            string? pngData;
+            try{
+                (next,pngData)=await Task.Run(async ()=>{
+                    var sheet=await BuildSheet(clip.Path,size,token);
+                    if(sheet==null)return ((Bitmap?)null,(string?)null);
+                    try{
+                        using var png=new MemoryStream();
+                        sheet.Save(png,System.Drawing.Imaging.ImageFormat.Png);
+                        return (sheet,Convert.ToBase64String(png.GetBuffer(),0,(int)png.Length));
+                    }catch{sheet.Dispose();throw;}
+                });
+            }
             catch(Exception ex){
                 if(generation==token&&!IsDisposed){
                     Logger.Warn("Trim thumbnails: "+ex.Message);
@@ -63,17 +86,18 @@ internal sealed class TrimStrip : Control
                 return;
             }
             if(next==null||generation!=token||IsDisposed){next?.Dispose();return;}
-            cached?.Dispose();cached=next;cacheKey=key;encoded=null;
+            cached?.Dispose();cached=next;cacheKey=key;cachedClip=identity;encoded=pngData;
         }
-        Bounds=bounds;
-        film=RoundedSheet(cached,false);dimmed=RoundedSheet(cached,true);
-        if(encoded==null){
-            using var png=new MemoryStream();
-            cached.Save(png,System.Drawing.Imaging.ImageFormat.Png);
-            encoded=Convert.ToBase64String(png.GetBuffer(),0,(int)png.Length);
-        }
-        Notify?.Invoke(new{epoch,phase="sheet",image=encoded,frames=FrameCount(bounds.Size)});
+        SetBackground(cached);
         BringToFront();Show();
+        Invalidate();
+        Notify?.Invoke(new{epoch,phase="sheet",image=encoded,frames=FrameCount(bounds.Size)});
+    }
+    void SetBackground(Bitmap sheet){
+        var bright=RoundedSheet(sheet,false);
+        var dark=RoundedSheet(sheet,true);
+        film?.Dispose();dimmed?.Dispose();
+        film=bright;dimmed=dark;
     }
     static int FrameCount(Size size)=>Math.Clamp((int)Math.Round(size.Width/(size.Height*1.5),MidpointRounding.AwayFromZero),7,15);
     Bitmap RoundedSheet(Bitmap source,bool dark){
@@ -120,8 +144,24 @@ internal sealed class TrimStrip : Control
     }
     public void Sync(JsonElement m){
         if(drag!=null||m.GetProperty("epoch").GetInt32()!=epoch||m.GetProperty("serial").GetInt32()!=serial)return;
+        var before=(start,end,head);
         start=m.GetProperty("lo").GetDouble();end=m.GetProperty("hi").GetDouble();head=m.GetProperty("head").GetDouble();
-        if(film!=null)Invalidate();
+        if(film!=null)Damage(before);
+    }
+    // A moving playhead touches just two narrow columns. A boundary also
+    // changes the mask between its previous and current coordinates.
+    void Damage((double start,double end,double head) old){
+        void RegionAt(double from,double to,float pad){
+            int x=(int)Math.Floor(X(Math.Min(from,to))-pad);
+            int right=(int)Math.Ceiling(X(Math.Max(from,to))+pad);
+            Invalidate(Rectangle.Intersect(ClientRectangle,new Rectangle(x,0,right-x,Height)));
+        }
+        if(old.start!=start)RegionAt(old.start,start,grip+2);
+        if(old.end!=end)RegionAt(old.end,end,grip+2);
+        if(old.head!=head){
+            if(old.head>=0)RegionAt(old.head,old.head,2*scale+1);
+            if(head>=0)RegionAt(head,head,2*scale+1);
+        }
     }
     string Target(double x){
         double a=Math.Abs(x-X(start)+grip/2),b=Math.Abs(x-X(end)-grip/2);
@@ -160,10 +200,8 @@ internal sealed class TrimStrip : Control
         else if(drag=="b"){end=Math.Clamp(t,Math.Min(1,start+minimum),1);head=-1;}
         else head=Math.Clamp(t,start,end);
         if(before==(start,end,head))return false;
-        // Never block a burst of pointer messages on repeated synchronous blits.
-        // WM_PAINT consumes the newest point. Bound starvation under high polling.
-        Invalidate();
-        if(paintClock.ElapsedMilliseconds>=4)Update();
+        Damage(before);
+        Update();
         return true;
     }
     protected override void OnMouseLeave(EventArgs e){
@@ -183,16 +221,22 @@ internal sealed class TrimStrip : Control
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
         if(film==null||dimmed==null){g.Clear(BackColor);return;}
-        paintClock.Restart();
         float a=X(start),b=X(end),h=Height;
-        g.DrawImageUnscaled(dimmed,0,0);
+        var dirty=Rectangle.Intersect(e.ClipRectangle,ClientRectangle);
+        if(dirty.Width<=0||dirty.Height<=0)return;
         int l=(int)Math.Floor(a),r=(int)Math.Ceiling(b);
-        var selectedArea=new Rectangle(l,0,r-l,Height);
-        g.DrawImage(film,selectedArea,selectedArea,GraphicsUnit.Pixel);
+        void Slice(Bitmap source,int left,int right){
+            var region=Rectangle.Intersect(dirty,Rectangle.FromLTRB(left,0,right,Height));
+            if(region.Width>0)g.DrawImage(source,region,region,GraphicsUnit.Pixel);
+        }
+        Slice(dimmed,0,l);Slice(film,l,r);Slice(dimmed,r,Width);
         g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.Half;
         using var paint=new SolidBrush(accent);
-        g.FillRectangle(paint,a,0,b-a,scale);
-        g.FillRectangle(paint,a,h-scale,b-a,scale);
+        float x0=Math.Max(dirty.Left,a),x1=Math.Min(dirty.Right,b);
+        if(x1>x0){
+            g.FillRectangle(paint,x0,0,x1-x0,scale);
+            g.FillRectangle(paint,x0,h-scale,x1-x0,scale);
+        }
         if(head>=start&&head<=end){
             float px=X(head);
             using var shade=new SolidBrush(Color.FromArgb(65,0,0,0));
@@ -216,7 +260,8 @@ internal sealed class TrimStrip : Control
             g.FillRectangle(mark,-grip/2-scale,(h-len)/2,2*scale,len);
             g.Restore(state);
         }
-        Grip(a,true);Grip(b,false);
+        if(dirty.Left<=a+1&&dirty.Right>=a-grip-1)Grip(a,true);
+        if(dirty.Right>=b-1&&dirty.Left<=b+grip+1)Grip(b,false);
     }
 #if QA
     internal void ProbeHead(){

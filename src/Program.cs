@@ -93,7 +93,13 @@ internal sealed partial class Shell:Form
         Controls.Add(web);
         Controls.Add(trimStrip);
         trimStrip.Notify=data=>Send("trimDrag",data);
-        web.Resize+=(_,_)=>trimStrip.Clear();
+        web.Resize+=(_,_)=>{
+            // A late host resize can arrive after the WebView's frame callback.
+            // Request a new layout instead of silently abandoning native capture.
+            if(!trimStrip.Visible)return;
+            trimStrip.Clear();
+            Send("trimLayout");
+        };
         FitMenu();
         if(Environment.GetCommandLineArgs().Contains("--right")){
             var a=Screen.PrimaryScreen!.WorkingArea;

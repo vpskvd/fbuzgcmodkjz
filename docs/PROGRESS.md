@@ -1,3 +1,11 @@
+# Retracement 1.5.2
+
+The editor keeps native input active while loading thumbnails in both layouts. Playhead and boundary movement repaint only the affected areas. A late host resize requests fresh native bounds. Thumbnail PNG encoding runs off the UI thread. The fullscreen editor fits to physical pixels, saves vertical space and compensates for detail loss on downscale. The control bar stays outside the frame. The right button retains unfiltered original pixel inspection.
+
+The selected option receives a hover background while retaining its normal text glow. Replay and Library toolbar labels moved up one pixel. Favorites and All Clips use the standard page transition with persistent filter controls.
+
+Win-x64 release built with tools/build.ps1 -Installer -SkipTests. Interactive checks and performance measurements are pending user testing.
+
 # Retracement 1.5.1
 
 The timeline and blue grips share a smaller 4 px outer radius in the Windows control and web fallback. The video and crop stay at 11 px. Focused offscreen QA passed in both themes, including outer corner pixels, both grip positions, 120 playhead repaints per theme and fullscreen entry.

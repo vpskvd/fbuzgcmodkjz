@@ -143,6 +143,12 @@ internal sealed partial class Shell{
                 await Wait("full&&nativeShown&&stripVideo===null&&stripWidth>700");
                 for(int n=0;n<150&&(!trimStrip.Visible||trimStrip.Width<700);n++)await Task.Delay(50);
                 if(!trimStrip.Visible||trimStrip.Width<700)throw new Exception("Fullscreen native timeline unavailable");
+                await Js("resetEdit();window.inFullSurface=video.getBoundingClientRect().toJSON()");
+                await Task.Delay(60);
+                trimStrip.ProbeDrag(true);await Wait("!scrub&&Math.abs(lo*stripWidth/video.duration-100)<1.1");
+                trimStrip.ProbeDrag(false);await Wait("!scrub&&Math.abs((1-hi/video.duration)*stripWidth-100)<1.1");
+                trimStrip.ProbeHead();await Wait("!scrub&&Math.abs((video.currentTime/video.duration-.5)*stripWidth-60)<1.1");
+                await Wait("JSON.stringify(inFullSurface)===JSON.stringify(video.getBoundingClientRect().toJSON())");
                 Checks.Log("PASS native fullscreen "+trimStrip.Width);
                 await Js("send('exitFull')");await Wait("!full");
                 Checks.Log("UI DONE");return;
@@ -256,6 +262,9 @@ internal sealed partial class Shell{
             await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type="mouseMoved",x=hoverLast[0],y=hoverLast[1]}));
             await Wait("Array.from(choices.children).filter(row=>getComputedStyle(row).backgroundColor!=='rgba(0, 0, 0, 0)').length===1&&!!choices.querySelector('[aria-selected=false]:hover')");
             await Snap("choiceHover");
+            var selectedRow=JsonSerializer.Deserialize<double[]>(await Js("(()=>{const r=choices.querySelector('[aria-selected=true]').getBoundingClientRect();return [r.x+12,r.y+12]})()"))!;
+            await core!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type="mouseMoved",x=selectedRow[0],y=selectedRow[1]}));
+            await Wait("!!choices.querySelector('[aria-selected=true]:hover')&&getComputedStyle(choices.querySelector('[aria-selected=true]')).backgroundColor!=='rgba(0, 0, 0, 0)'");
             await Js("window.dispatchEvent(new Event('blur'));document.dispatchEvent(new KeyboardEvent('keydown',{key:'Meta',metaKey:true,bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'S',metaKey:true,shiftKey:true,bubbles:true}));");
             await Wait("!!activeChoice&&!choices.hidden&&!choices.inert");
             Checks.Log("PASS listbox retains state on simulated snipping shortcut and loss of focus");
@@ -470,7 +479,8 @@ internal sealed partial class Shell{
                 await Wait("stars.includes(clips[0].id)");
                 await Js("window.retained=[$('.heading'),$('#search'),$('#results'),$('.foot')];window.firstTile=$('.poster');$('nav [data-do=allClips]').click()");
                 await Wait("firstTile.isConnected&&!transition");
-                await Js("$('nav [data-do=favorites]').click()");
+                await Js("$('nav [data-do=favorites]').click();window.libraryAnimated=!!transition");
+                await Wait("!document.startViewTransition||!motionTime('--page')||libraryAnimated");
                 await Wait("retained.every(node=>node.isConnected)&&!transition&&$('.heading h1').textContent==='Favorites'");
                 await Wait("document.querySelectorAll('.poster').length===1");
                 await Snap("favorites");
@@ -481,7 +491,7 @@ internal sealed partial class Shell{
                 await Js("send('star',{id:clips[0].id})");
                 await Wait("!stars.includes(clips[0].id)");
                 await Wait("retained.every(node=>node.isConnected)&&!transition&&$('.heading h1').textContent==='All Clips'");
-                Checks.Log("PASS favorites and filter with stable library content and no route transition");
+                Checks.Log("PASS library transitions preserve the filter, toolbar and rail");
                 await Snap("context","$('[data-do^=\"options:\"]').click()");
                 await Js("dismiss();$('.poster').click()");
                 await Task.Delay(1000);

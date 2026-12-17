@@ -24,7 +24,7 @@ header{margin:0 11px;padding-left:2px;justify-content:space-between;gap:var(--s)
 header button,header input,header select{-webkit-app-region:no-drag}
 .toolbar{gap:15px}
 .save-icon{width:12px;height:12px}
-.toolbar .routeBtn{background:transparent;border:1px solid var(--divider);border-radius:5px;height:var(--button);gap:10px;padding-inline:var(--l);font-size:var(--body);min-width:108px;line-height:18px}
+.toolbar .routeBtn{padding-block:0;background:transparent;border:1px solid var(--divider);border-radius:5px;height:var(--button);gap:10px;padding-inline:var(--l);font-size:var(--body);min-width:108px;line-height:18px}
 .toolbar .routeBtn:hover{background:var(--lift)}
 .toolbar .routeBtn svg{width:12px;height:12px;color:var(--sub)}
 .tools{gap:2px}.tools .square{color:var(--sub);height:var(--button);width:28px}.tools .square svg{width:11px}.tools .searchIcon svg{width:13px}.tools .searchIcon{margin-right:7px}.tools .windowClose:hover{background:var(--lift);color:var(--bad)}

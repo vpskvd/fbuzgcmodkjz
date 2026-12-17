@@ -116,8 +116,8 @@ nav .transport,.pin .transport{fill:currentColor}
  width:max-content;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
 #choices[data-menu=rate]{max-height:min(calc(100vh - 16px),calc(var(--option-h) * 8 + 2 * var(--float-pad)));min-width:106px;font-variant-numeric:tabular-nums}
 #choices [role=option]{cursor:pointer;justify-content:space-between;overflow-wrap:anywhere;white-space:normal;
- padding:5px 10px;font:var(--regular) var(--body)/18px var(--font);transition:color var(--motion)}
-#choices [role=option][aria-selected=true]{color:var(--text);background:transparent;text-shadow:0 0 7px color-mix(in srgb,currentColor 26%,transparent)}
+ padding:5px 10px;font:var(--regular) var(--body)/18px var(--font);transition:color var(--motion),background-color 115ms var(--curve)}
+#choices [role=option][aria-selected=true]{color:var(--text);text-shadow:0 0 7px color-mix(in srgb,currentColor 26%,transparent)}
 #choices:has([role=option]:hover) .pointed:not(:hover){background:none}
 #choices [role=option]:is(:hover,.pointed){border-radius:8px}
 #choices [aria-disabled=true]{opacity:.45;pointer-events:none}
@@ -136,7 +136,7 @@ nav .transport,.pin .transport{fill:currentColor}
 [data-tone=light] .switch:enabled:hover:not(:checked){background:var(--stroke)}
 /* Compensate for the face's ascender without translating the button or its icon. */
 :root{--optical:1px}
-:is(.setting,.block,.heading,.workspace,.toolbar) button[data-do]:not(.square,.field,.jump,.segments button,.tab){
+:is(.setting,.block,.heading,.workspace,.toolbar) button[data-do]:not(.square,.field,.jump,.segments button,.tab,.routeBtn){
  padding-block:calc(2 * var(--optical)) 0;
 }
 

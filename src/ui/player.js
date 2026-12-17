@@ -73,7 +73,26 @@ function player(c,edit){
 // Only an explicit secondary-button hold changes the presentation size.
 let releasePreview;
 function previewSurface(v){
- const stage=$('.stage');
+ const stage=$('.stage'),viewport=$('.viewport');
+ // Size against the available physical pixels once per layout change. Keep the
+ // same filter and bounds through an entire drag, including asynchronous seeks.
+ function fit(){
+  if(video!==v||!v.videoWidth)return;
+  const rect=viewport.getBoundingClientRect(),dpr=devicePixelRatio;
+  const fitted=full&&editing&&!exporting;
+  const factor=Math.min(rect.width*dpr/v.videoWidth,rect.height*dpr/v.videoHeight);
+  stage.classList.toggle('fitted-edit',fitted&&factor<.98);
+  if(!fitted||factor<=0){
+   stage.style.removeProperty('width');stage.style.removeProperty('height');
+   return
+  }
+  const w=Math.round(v.videoWidth*factor),h=Math.round(v.videoHeight*factor);
+  stage.style.width=w/dpr+'px';stage.style.height=h/dpr+'px'
+ }
+ const observer=new ResizeObserver(fit);
+ observer.observe(viewport);
+ v.addEventListener('loadedmetadata',fit);
+ v.fitStage=fit;
  let box;
  function inspect(e){
   const w=v.videoWidth/devicePixelRatio,h=v.videoHeight/devicePixelRatio;
@@ -93,7 +112,7 @@ function previewSurface(v){
  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=normal;
  stage.oncontextmenu=e=>e.preventDefault();
  window.addEventListener('blur',normal);window.addEventListener('resize',normal);
- releasePreview=()=>{normal();window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
+ releasePreview=()=>{normal();observer.disconnect();v.removeEventListener('loadedmetadata',fit);window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
 }
 function movieActions(){
  if(!clip)return;
@@ -152,7 +171,7 @@ function position(at=seekTarget??selectedAt??video.currentTime){
  if(editing){
   const marker=$('#head');
   if(!scrub&&playAnchor!==null)marker.hidden=false;
-  if(!marker.hidden)marker.style.transform='translate3d('+(stripWidth*at/video.duration-1)+'px,0,0)';
+  if(!marker.hidden&&!scrub?.native)marker.style.transform='translate3d('+(stripWidth*at/video.duration-1)+'px,0,0)';
   syncNativeStrip()
  }
  else{if(seekTarget===null)$('#seek').value=at;fillTrack('#seek')}
@@ -203,7 +222,9 @@ function stripState(){
 }
 function syncNativeStrip(){
  if(!nativeShown||scrub||!editing||!video?.duration)return;
- const s=stripState(),sig=[s.serial,s.lo,s.hi,s.head].join('|');
+ const s=stripState();
+ const pixel=s.head<0?-1:Math.round(s.head*stripWidth*devicePixelRatio*2);
+ const sig=[s.epoch,s.serial,s.lo,s.hi,pixel].join('|');
  if(sig===lastSync)return;
  lastSync=sig;send('trimSync',s)
 }
@@ -220,6 +241,7 @@ function scheduleStrip(){
   if(nativeShown&&stripKey===key)return;
   if(!width||!height)return;
   if(scrub)return;
+  measureStrip();drawBounds();
   stripKey=key;stripSerial=0;stripEpoch++;nativeShown=true;
   send('trimShow',{...stripState(),x,y,width,height,scale,surface,accent,hot,ink,minimum:.15/video.duration,id:clip.id})
  })
@@ -230,7 +252,11 @@ for(const el of [$('dialog'),$('#choices'),$('#pop'),document.documentElement])
 function nativeDrag(d){
  if(!video||!editing||exporting||d.epoch!==stripEpoch||(!nativeShown&&!scrub?.native))return;
  if(d.phase==='sheet'){if(nativeShown)sheetImage(d);return}
- if(d.phase==='fallback'){if(nativeShown)fallbackStrip(video);return}
+ if(d.phase==='fallback'){
+  if(nativeShown&&!scrub)fallbackStrip(video);
+  else if(scrub?.native)scrub.fallback=true;
+  return
+ }
  const v=video;
  if(d.phase==='begin'){
   if(scrub)return;
@@ -245,11 +271,18 @@ function nativeDrag(d){
  const state=scrub;
  if(!state?.native||stripSerial!==d.serial)return;
  const at=d.at*v.duration;
- if(state.id){setBoundary(state.id==='a',at);rangeUI(at)}
+ if(state.id){
+  setBoundary(state.id==='a',at);
+  $('#head').hidden=true;
+  if(d.phase==='end')drawBounds();
+  rangeLabels(at)
+ }
  else{$('#head').hidden=false;position(at)}
  $('.trim-stamp').textContent=time(at,true);
  if(d.phase!=='end'){state.pending=at;flushPreview(v);return}
- finishTrack(state,v,at);scheduleStrip();syncNativeStrip()
+ finishTrack(state,v,at);
+ if(state.fallback)fallbackStrip(v);
+ else{scheduleStrip();syncNativeStrip()}
 }
 function finishTrack(state,v,target){
  const {id,selected,resume,original}=state;
@@ -497,7 +530,7 @@ function progress(val){
  if(exporting){hideNativeStrip();stopStrip()}
  $('.ratio').hidden=exporting||!editing;
  $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
- $('#crop').hidden=exporting||!editing;
+ $('#crop').hidden=exporting||!editing;video?.fitStage?.();
  if(!exporting&&editing)buildStrip();
  $('#pct').textContent=Math.round(val)+'%';$('progress').value=val;
  $('[data-do=return]').disabled=exporting;movieActions();layoutCrop();
@@ -508,6 +541,7 @@ function refreshStrip(){
  else scheduleStrip()
 }
 function refreshFull(){
+ video?.fitStage?.();
  const b=$('.playerbar [data-do=full]');if(!b)return;
  b.innerHTML=icon(full?'restore':'expand');
  b.dataset.tip=full?'Exit full screen · Esc':'Full screen · F';

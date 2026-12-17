@@ -92,6 +92,8 @@ body.full header,body.full .movie-head{display:none}
 body.full main{height:100vh}
 body.full #view{position:relative;height:100vh;max-width:none;padding:0;gap:0}
 body.full .stage{animation:none}
+/* Mild detail compensation only for fitted, reduced fullscreen edit frames. */
+body.full .stage.fitted-edit:not(.inspect) video{filter:url(#fit-detail)}
 body.full #view:not(:has(.cutting)) .stage{border-radius:0}
 body.full #work{box-shadow:none;background:var(--base)}
 body.full .deck:not(.cutting){
@@ -100,9 +102,10 @@ body.full .deck:not(.cutting){
 }
 body.full.idle .deck:not(.cutting){opacity:0;transform:translateY(12px);pointer-events:none}
 body.full.idle video{cursor:none}
-body.full #view:has(.cutting){padding:var(--m) var(--xl) var(--l);gap:var(--m)}
+body.full #view:has(.cutting){padding:var(--s) var(--l);gap:var(--s)}
 body.full #view:has(.cutting) .movie-head{display:flex}
-body.full .deck.cutting{align-self:center;width:min(100%,1080px)}
+body.full .deck.cutting{align-self:center;width:min(100%,1080px);padding-block:6px}
+body.full .deck.cutting #edit{padding-top:5px;gap:5px}
 body.full .track{height:clamp(36px,4.2vh,50px)}
 body.full .film-title small{color:var(--sub)}
 body.full .trim-stamp{display:none}
