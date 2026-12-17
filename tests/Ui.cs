@@ -16,6 +16,8 @@ internal sealed partial class Shell{
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="ShowWindow")]
     static extern bool RestoreWithoutActivation(IntPtr hwnd,int command);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+    static extern int NativeWindowStyle(IntPtr hwnd,int index);
     async Task TestTransitions(){
         async Task Settled(){
             for(int i=0;animating&&i<120;i++)await Task.Delay(16);
@@ -23,6 +25,21 @@ internal sealed partial class Shell{
         }
         await Settled();
         if(Opacity!=1||offset!=0)throw new Exception("Startup surface");
+        if((NativeWindowStyle(Handle,-16)&0xA0000)!=0xA0000)throw new Exception("Missing taskbar styles");
+        var monitor=new Rectangle(0,0,1920,1080);
+        foreach(var area in new[]{new Rectangle(0,0,1920,1032),new Rectangle(0,48,1920,1032),new Rectangle(48,0,1872,1080),new Rectangle(0,0,1872,1080)}){
+            var cursor=new Point(area.Left>0?22:1902,area.Top>0?25:1052);
+            var menuSize=new Size(190,243);
+            var point=TrayPopup.Placement(monitor,area,cursor,menuSize,8);
+            if(!area.Contains(new Rectangle(point,menuSize)))throw new Exception("Tray over taskbar");
+        }
+        var enter=Message.Create(Handle,0x231,IntPtr.Zero,IntPtr.Zero);
+        WndProc(ref enter);
+        if(edge?.Visible!=false)throw new Exception("Drag fringe");
+        var leave=Message.Create(Handle,0x232,IntPtr.Zero,IntPtr.Zero);
+        WndProc(ref leave);
+        if(edge?.Visible!=true)throw new Exception("Missing edge");
+        Checks.Log("PASS shell capabilities, four work area edges and native drag lifecycle");
         var origin=Location;
         Checks.Log($"Startup frames {motionFrames}, OS animation preference {SystemInformation.IsMinimizeRestoreAnimationEnabled}");
         motionFrames=0;
@@ -405,6 +422,8 @@ internal sealed partial class Shell{
                 await Wait("!!video && video.readyState>=2");
                 Checks.Log("video "+await Js("JSON.stringify([video.duration,video.videoWidth,video.videoHeight,video.currentTime])"));
                 await Snap("player","video.pause();video.currentTime=.5");
+                await Wait("Math.abs(video.clientWidth/video.clientHeight-video.videoWidth/video.videoHeight)<.01");
+                Checks.Log("PASS fitted native video aspect without player padding");
                 await Wait("!!$('#rate').nextElementSibling.offsetWidth");
                 await Js("window.gain=$('#volume');gain.value=.42;gain.dispatchEvent(new Event('input'))");
                 await Wait("video.volume===.42&&!video.muted");
@@ -423,9 +442,10 @@ internal sealed partial class Shell{
                 await Js("$('#rate').nextElementSibling.click();pick(3)");
                 var normal=Bounds;{
                 await Js("send('full')");
-                await Wait("full && video.currentTime>=.45 && $('#rail').offsetWidth===0 && $('.stage').getBoundingClientRect().y===0 && $('.stage').offsetHeight===innerHeight");
+                await Wait("full && video.currentTime>=.45 && $('#rail').offsetWidth===0 && $('.viewport').offsetHeight===innerHeight && Math.abs(video.clientWidth/ video.clientHeight-video.videoWidth/video.videoHeight)<.01");
                 await Snap("fullPlayer");
-                await Js("send('full')");
+                var escape=Message.Create(Handle,0x100,new IntPtr(27),IntPtr.Zero);
+                if(!ProcessCmdKey(ref escape,Keys.Escape))throw new Exception("Native Escape");
                 await Wait("!full && video.currentTime>=.45");
                 if(Bounds!=normal||Region==null||this.edge?.Visible!=true)throw new Exception("Window not restored");
                 Checks.Log("PASS full + return");}
@@ -440,13 +460,15 @@ internal sealed partial class Shell{
                 Checks.Log("PASS no marker on editor entry or trim");
                 await Wait("$('.deck').getBoundingClientRect().bottom<=innerHeight&&$('.rangeTime').scrollWidth<=$('.rangeTime').clientWidth+1");
                 await Js("window.origCrop=JSON.stringify(crop);window.origVideo=video;$('#crop').classList.add('moving');$('[data-do=full]').click()");
-                await Wait("full&&!$(\u0027#rail\u0027).offsetWidth&&innerWidth>800&&$('#crop').offsetWidth>0&&editing&&$('.stage').getBoundingClientRect().bottom<=$('.deck').getBoundingClientRect().top");
+                await Wait("full&&!$(\u0027#rail\u0027).offsetWidth&&innerWidth>800&&$('#crop').offsetWidth>0&&editing&&$('.viewport').offsetHeight===innerHeight&&Math.abs(video.clientWidth-Math.min(innerWidth,innerHeight*video.videoWidth/video.videoHeight))<2");
                 if(Region!=null)throw new Exception("Fullscreen region");
                 await Wait("$('.frames canvas.ready')?.dataset.frames>9&&stripVideo===null");
+                await Wait("$('.film-title h2').clientWidth>0&&$('.film-title small').getBoundingClientRect().right<=$('.film-title').getBoundingClientRect().right");
                 await Snap("fullEdit");
+                Checks.Log("Full screen source and displayed pixels "+await Js("JSON.stringify([video.videoWidth,video.videoHeight,video.clientWidth*devicePixelRatio,video.clientHeight*devicePixelRatio])"));
                 await Wait("$('.track').offsetHeight<=50");
                 await Wait("getComputedStyle($('#crop'),'::before').content==='none'&&$('.deck').getBoundingClientRect().bottom<=innerHeight");
-                await Js("$('#crop').classList.remove('moving');keyTest('Escape')");
+                await Js("$('#crop').classList.remove('moving');$('#from').focus();$('#from').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
                 await Wait("!full&&innerWidth<=800&&editing&&origVideo===video&&JSON.stringify(crop)===origCrop&&lo===.3&&aspect===1");
                 if(Bounds!=normal)throw new Exception("Editor restore");
                 Checks.Log("PASS editor full, no grid, ESC, position and trim retained");
@@ -457,19 +479,28 @@ internal sealed partial class Shell{
                 }
                 await Mouse("mousePressed",.5);await Mouse("mouseReleased",.5);
                 await Wait("video.paused&&Math.abs(video.currentTime/video.duration-.5)<.01&&!$('#head').hidden");
-                await Wait("$('#a').offsetHeight===$('#head').offsetHeight&&$('#b').offsetHeight===$('#head').offsetHeight&&$('#head').offsetWidth===2&&getComputedStyle($('#head')).backgroundColor===getComputedStyle($('#a')).backgroundColor");
+                await Wait("$('#a').offsetHeight===$('#head').offsetHeight+2&&$('#b').offsetHeight===$('#head').offsetHeight+2&&$('#head').offsetWidth===2&&getComputedStyle($('#head')).backgroundColor===getComputedStyle($('#a')).backgroundColor");
                 await Snap("frameSelected");
                 await Js("play()");
                 await Wait("!video.paused&&$('#head').hidden");
                 await Mouse("mousePressed",.4);await Mouse("mouseReleased",.4);
                 await Wait("video.paused&&!$('#head').hidden");
                 Checks.Log("PASS 2 px accent marker only on selected frame, paused on scrub and hidden on play");
-                await Mouse("mousePressed",1);await Mouse("mouseMoved",.72);
+                await Mouse("mousePressed",1);
+                await Js("window.motionTrace=[];window.dragStart=performance.now();window.measureTrim=()=>{if(scrub){motionTrace.push(hi);requestAnimationFrame(measureTrim)}};measureTrim()");
+                for(int point=1;point<=30;point++){
+                    await Mouse("mouseMoved",1-point*.28/30);
+                    await Task.Delay(6);
+                }
+                Checks.Log("Trim samples "+await Js("JSON.stringify({frames:motionTrace.length,positions:new Set(motionTrace).size,ms:performance.now()-dragStart})"));
+                await Wait("new Set(motionTrace).size>3");
                 await Wait("$('.track').dataset.drag==='b'&&$('.trim-stamp').textContent===time(hi,true)");
                 await Snap("trimming");
                 await Mouse("mouseReleased",.72);
                 await Wait("!$('.track').hasAttribute('data-drag')&&Math.abs($('#a').getBoundingClientRect().right-$('#band').getBoundingClientRect().left)<.1&&Math.abs($('#b').getBoundingClientRect().left-$('#band').getBoundingClientRect().right)<.1");
                 await Snap("trimmed");
+                await Wait("Math.abs(video.currentTime/video.duration-.4)<.005&&!$('#head').hidden");
+                Checks.Log("PASS trim release keeps selected frame inside new range");
                 await Js("window.savedTrim=[lo,hi];trim(true,hi-.15)");
                 await Wait("$('#b').getBoundingClientRect().left>$('#a').getBoundingClientRect().right");
                 await Js("trim(true,savedTrim[0]);trim(false,savedTrim[1])");
@@ -482,7 +513,13 @@ internal sealed partial class Shell{
                 await Wait("$('#head').hidden&&lo===0&&hi===video.duration&&aspect===0&&$('#ratio').nextElementSibling.innerText==='Free'");
                 await Js("trim(true,.3);trim(false,.85);video.currentTime=.3;play()");
                 await Wait("!video.paused");
-                await Wait("video.paused&&Math.abs(video.currentTime-lo)<.03");
+                await Wait("video.paused&&Math.abs(video.currentTime-hi)<.03");
+                await Js("window.modalEvents=0;window.modalObserver=new MutationObserver(list=>modalEvents+=list.length);modalObserver.observe($('dialog'),{attributes:true,attributeFilter:['open']});$('nav [data-do=home]').click()");
+                await Wait("$('dialog').open&&modalEvents===1&&!transition");
+                await Task.Delay(350);
+                await Wait("modalEvents===1&&editing&&page==='watch'");
+                await Js("modalObserver.disconnect();$('[data-do=dismiss]').click()");
+                Checks.Log("PASS single editor prompt without page transition and no end rewind");
                 Checks.Log("PASS timeline seek, edge drag, reset, range playback and pause");
                 await Snap("confirm","$('[data-do=endEdit]').click();$('[data-do^=\"delete:\"]').click()");
                 await Js("$('[data-do=dismiss]').click();$('[data-do=beginEdit]').click();setAspect(1);trim(true,.3);trim(false,1.4);$('[data-do=export]').click()");

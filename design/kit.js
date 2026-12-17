@@ -37,7 +37,8 @@ function size(b){if(b<0)return '—';const n=b>=1073741824?3:b>=1048576?2:1;retu
 const send=(op,data={})=>chrome.webview.postMessage({op,...data});
 let answer,toastTimer;
 function confirmBox(title,body,ok,action,danger=false){
- let d=$('dialog');if(d.open)d.close();
+ let d=$('dialog');if(d.open)return;
+ transition?.skipTransition();hideTip();
  d.innerHTML='<h2 id="modalTitle">'+esc(title)+'</h2><div>'+body+'</div><footer>'+btn('dismiss','Cancel','','bare','','autofocus')+btn('accept',ok,'',danger?'danger':'main')+'</footer>';answer=action;d.showModal();
 }
 function noticeTitle(error,saved){return error?'Retracement · Attention':saved?'Library':'Retracement'}

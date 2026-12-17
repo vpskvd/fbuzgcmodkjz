@@ -50,7 +50,7 @@ internal sealed partial class Shell:Form
     readonly WebView2 web=new(){Dock=DockStyle.Fill,TabStop=false,DefaultBackgroundColor=Color.FromArgb(5,4,20),AllowExternalDrop=false};
     readonly System.Windows.Forms.Timer pulse=new(){Interval=500}, updates=new(){Interval=450};
     readonly NotifyIcon tray=new();
-    readonly ContextMenuStrip menu=new(){ShowImageMargin=false,Padding=new Padding(5),Font=new Font("Segoe UI",10)};
+    readonly TrayPopup menu=new(){ShowImageMargin=false,Padding=new Padding(5),Font=new Font("Segoe UI",10)};
     readonly Icon normal=AssetIcon(SystemInformation.IconSize),smallIcon=AssetIcon(SystemInformation.SmallIconSize);
     static Icon AssetIcon(Size size)=>new(Path.Combine(AppContext.BaseDirectory,"assets","retracement.ico"),size);
     readonly SemaphoreSlim metadata=new(3);
@@ -74,6 +74,15 @@ internal sealed partial class Shell:Form
     long savedAt=-3000;
     string lastState="";
     string? audioWarning;
+    // FormBorderStyle.None omits the capabilities Explorer uses to toggle a taskbar button.
+    protected override CreateParams CreateParams{
+        get{
+            var p=base.CreateParams;
+            p.Style|=0x00080000|0x00020000; // WS_SYSMENU | WS_MINIMIZEBOX
+            return p;
+        }
+    }
+    bool inMove;
     public Shell(bool background){
         Text="Retracement";Icon=normal; BackColor=web.DefaultBackgroundColor;
         FormBorderStyle=FormBorderStyle.None;
@@ -141,6 +150,7 @@ internal sealed partial class Shell:Form
     }
     void RefreshEdge(){
         if(quitting||!IsHandleCreated||DesignMode)return;
+        if(inMove)return;
         if(expanded){Region=null;edge?.ResetEdge();return;}
         if(!Visible||WindowState==FormWindowState.Minimized||Width<100||Height<100){edge?.Hide();return;}
         int radius=Math.Clamp((int)Math.Round(16d*Width/MenuWidth),4,Math.Min(Width,Height)/3);
@@ -248,7 +258,22 @@ internal sealed partial class Shell:Form
         }
         SetWindowChrome();Send("full",expanded);
     }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(expanded&&keyData==Keys.Escape){
+            if(((long)msg.LParam&0x40000000)==0)Dispatch(()=>Full(false));
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg,keyData);
+    }
     protected override void WndProc(ref Message m){
+        if(m.Msg==0x231&&!expanded&&edge?.Visible==true){
+            // During a native move loop the two top-level surfaces can be a frame apart.
+            inMove=true;edge.Hide();
+        }
+        if(m.Msg==0x232&&inMove){inMove=false;RefreshEdge();}
+        if(m.Msg==0x112&&((long)m.WParam&0xfff0)==0xF120&&animating&&destination==Destination.Taskbar){
+            Transition(Destination.Studio);return;
+        }
         if(m.Msg==0x112&&((long)m.WParam&0xfff0)==0xF020&&Visible&&ready&&!quitting&&WindowState==FormWindowState.Normal){
             Transition(Destination.Taskbar);return;
         }

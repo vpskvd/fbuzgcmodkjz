@@ -16,6 +16,11 @@ internal sealed partial class Shell
         core.Settings.IsZoomControlEnabled=false;
         core.Settings.AreHostObjectsAllowed=false;
 
+        web.KeyDown+=(_,e)=>{
+            if(e.KeyCode!=Keys.Escape||!expanded)return;
+            e.Handled=true;
+            Dispatch(()=>Full(false));
+        };
         core.NavigationStarting+=(_,e)=>{e.Cancel=e.Uri!=Ui;};
         core.NewWindowRequested+=(_,e)=>e.Handled=true;
         core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
@@ -127,6 +132,7 @@ internal sealed partial class Shell
             case "theme":int n=m.GetProperty("dark").GetBoolean()?1:0;DwmSetWindowAttribute(Handle,20,ref n,4);
                 var frame=m.GetProperty("frame").Deserialize<string[]>()!;
                 frameLeft=ColorTranslator.FromHtml(frame[0]);frameRight=ColorTranslator.FromHtml(frame[1]);
+                BackColor=web.DefaultBackgroundColor=frameRight;
                 SetWindowChrome();
                 if(menu.Renderer is TrayRenderer renderer)renderer.Colors(m.GetProperty("colors").Deserialize<string[]>()!);
                 RequestTrayType();
@@ -202,6 +208,7 @@ internal sealed partial class Shell
                 }finally{Busy();}
                 break;
             case "full":Full(!expanded);break;
+            case "exitFull":Full(false);break;
             case "export":await ExportClip(Current(),m);break;
             case "cancel":export?.Cancel();break;
             case "tray":ToTray();break;

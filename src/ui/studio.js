@@ -328,7 +328,7 @@ chrome.webview.addEventListener('message',e=>{
  case 'deleted':if(page==='watch'&&clip?.id===d)go('library',null,true);break;
  case 'progress':progress(d);break;
  case 'exported':exporting=false;editing=false;search=game='';onlyStar=false;sort='new';go('library',null,true);break;
- case 'full':full=d;document.body.classList.toggle('full',d);refreshFull();showControls();requestAnimationFrame(layoutCrop);break;
+ case 'full':full=d;document.body.classList.toggle('full',d);closeChoices();refreshFull();showControls();requestAnimationFrame(layoutCrop);break;
  case 'suspend':video?.pause();break;
  case 'navigate':go(d);break;
  case 'askStop':stopBox();break;

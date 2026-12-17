@@ -1,3 +1,11 @@
+# Retracement 1.4.7
+
+Restored the native system menu and minimize styles on the borderless host. The separately composited edge hides for the duration of a native move loop. Tray menus fit the monitor work area and avoid the overflow panel. They fade in over 155 ms. The editor asks before navigation transitions and handles Escape before numeric inputs. Full screen uses an overlay deck. Video and crop share the original aspect ratio. Timeline updates are synchronized to display frames and coalesce pending preview seeks. Trimming retains an in-range playhead. Playback stops at the out point.
+
+Windows x64 release passed 74 Rust tests, 33 offline checks, and 52 UI checks at 800 × 638. A small-window pass on an intermediate build passed 51 checks. The generated 1920 × 1080 fixture displayed at 1920 × 1080 in fullscreen edit. The drag probe sampled 31 distinct boundary positions in 503 ms across 30 mouse moves. This measures UI changes, not decoder throughput. The editor exported a 1080 × 1080 copy. Both isolated setup probes passed.
+
+Checked native style bits, simulated minimize/restore and move events, and four taskbar work areas. An isolated menu probe checked opacity and positioning separately on two openings. No interactive Explorer clicks or live desktop drag test during the user's session. No installation over the user's running copy.
+
 # Retracement 1.4.6
 
 Restored geometricPrecision in the studio, replaced variable weights with the bundled static Noto Sans Regular, Medium and SemiBold faces and moved the source field text up one CSS pixel. All Clips and Favorites reuse the current library view and its filters.

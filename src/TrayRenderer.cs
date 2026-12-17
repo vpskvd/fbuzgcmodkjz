@@ -60,3 +60,82 @@ internal sealed class TrayRenderer : ToolStripProfessionalRenderer, IDisposable
         using var p=new Pen(line);e.Graphics.DrawLine(p,9,e.Item.Height/2,e.Item.Width-9,e.Item.Height/2);
     }
 }
+
+// Keep ContextMenuStrip's notification-area activation and click-away handling.
+internal sealed class TrayPopup : ContextMenuStrip
+{
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmFlush();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rectangle bounds);
+    Rectangle work,screen;
+    Point anchor;
+    int animation;
+    bool anchored;
+
+    internal static Point Placement(Rectangle monitor,Rectangle area,Point cursor,Size size,int gap){
+        int x=cursor.X<area.Left+area.Width/2?area.Left+gap:area.Right-size.Width-gap;
+        int y=area.Bottom-size.Height-gap;
+        if(cursor.Y<area.Top){y=area.Top+gap;}
+        else if(cursor.X<area.Left||cursor.X>=area.Right){
+            x=cursor.X<area.Left?area.Left+gap:area.Right-size.Width-gap;
+            y=cursor.Y<area.Top+area.Height/2?area.Top+gap:area.Bottom-size.Height-gap;
+        }else if(cursor.Y<area.Bottom){
+            // Auto-hidden taskbar without a reserved work area.
+            x=cursor.X-size.Width/2;
+            int away=Math.Max(4*gap,monitor.Bottom-area.Bottom);
+            y=cursor.Y-size.Height-away;
+            if(y<area.Top+gap)y=cursor.Y+away;
+        }
+        return new Point(Math.Clamp(x,area.Left+gap,Math.Max(area.Left+gap,area.Right-size.Width-gap)),
+                         Math.Clamp(y,area.Top+gap,Math.Max(area.Top+gap,area.Bottom-size.Height-gap)));
+    }
+
+    protected override void SetBoundsCore(int x,int y,int width,int height,BoundsSpecified specified){
+        if(anchored){
+            var p=Placement(screen,work,anchor,new(width,height),Math.Max(6,8*DeviceDpi/96));
+            x=p.X;y=p.Y;specified|=BoundsSpecified.Location;
+        }
+        base.SetBoundsCore(x,y,width,height,specified);
+    }
+    protected override void OnOpening(System.ComponentModel.CancelEventArgs e){
+        anchor=Cursor.Position;
+        var monitor=Screen.FromPoint(anchor);
+        screen=monitor.Bounds;work=monitor.WorkingArea;
+        // Treat a small overflow flyout as reserved space too. Win32 RECT
+        // contains absolute right and bottom coordinates, not width and height.
+        if(work.Contains(anchor)&&GetWindowRect(GetAncestor(WindowFromPoint(anchor),2),out var raw)){
+            var panel=Rectangle.FromLTRB(raw.X,raw.Y,raw.Width,raw.Height);
+            if(panel.Contains(anchor)&&panel.Width<work.Width/2&&panel.Height<work.Height/2){
+                if(panel.Top>work.Top+work.Height/2)work=Rectangle.FromLTRB(work.Left,work.Top,work.Right,panel.Top);
+                else work=Rectangle.FromLTRB(work.Left,panel.Bottom,work.Right,work.Bottom);
+            }
+        }
+        anchored=true;
+        base.OnOpening(e);
+        if(e.Cancel){anchored=false;return;}
+        Opacity=SystemInformation.HighContrast?1:.08;
+    }
+    protected override void OnOpened(EventArgs e){
+        base.OnOpened(e);
+        Location=Placement(screen,work,anchor,Size,Math.Max(6,8*DeviceDpi/96));
+        if(Opacity<1)_=Fade(++animation);
+    }
+    async Task Fade(int id){
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        try{
+            while(id==animation&&Visible&&!IsDisposed){
+                double t=Math.Min(1,watch.Elapsed.TotalMilliseconds/155);
+                Opacity=1-.92*Math.Pow(1-t,3);
+                if(t>=1)break;
+                var start=watch.ElapsedMilliseconds;
+                if(await Task.Run(DwmFlush)!=0||watch.ElapsedMilliseconds-start<2)await Task.Delay(8);
+            }
+        }finally{if(!IsDisposed&&id==animation)Opacity=1;}
+    }
+    protected override void OnClosed(ToolStripDropDownClosedEventArgs e){
+        ++animation;anchored=false;
+        base.OnClosed(e);
+    }
+}

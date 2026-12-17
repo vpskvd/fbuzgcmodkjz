@@ -124,6 +124,13 @@ document.addEventListener('keydown',e=>{
 let transition;
 function route(action){
  closeChoices();
+ // Ask before taking the old view snapshot, so the modal never gets composited twice.
+ if(editing){
+  if(exporting)return toast('Finish or cancel the export first.',true);
+  return confirmBox('Close Editor?','Your selection and crop will be lost.','Continue',()=>{
+   editing=false;action()
+  })
+ }
  if(!document.startViewTransition||!motionTime('--page'))return action();
  transition?.skipTransition();
  const current=transition=document.startViewTransition(action);
