@@ -30,6 +30,7 @@ function change(key,value,redraw=true){
 let saveTimer,saveError=false,release={};
 function invalidDraft(){
  if(!Number.isInteger(draft.replayDurationSeconds)||draft.replayDurationSeconds<5||draft.replayDurationSeconds>600)return 'Enter a duration of 5–600 seconds.';
+ if(!Number.isInteger(draft.micSuppression)||draft.micSuppression<0||draft.micSuppression>100)return 'Enter a suppression level from 0 to 100%.';
  if(!Number.isInteger(draft.reserveGb)||draft.reserveGb<0||draft.reserveGb>1000)return 'Enter a reserve of 0–1,000 GB.';
  if(draft.recordSystemAudio&&draft.systemAudioMode==='SelectedApps'&&!draft.systemAudioApps.length)return 'Select at least one audio app.';
  return ''
@@ -118,7 +119,11 @@ function preferences(){
    (s.recordSystemAudio&&selected?block('<div class="col"><div class="split"><strong>Selected Apps · '+s.systemAudioApps.length+'</strong>'+btn('apps','Refresh','','bare thin')+'</div><div class="row"><input class="grow" id="audioExe" aria-label="Application name" placeholder="Program.exe">'+btn('addApp','Add','')+'</div><div class="rules">'+appList()+'</div></div>'):''));
   if(s.recordSystemAudio&&selected&&apps===null){apps=[];send('apps')}
   const mics=[['auto','System Default'],...hw.mics.map(m=>[m,m])];if(!mics.some(([k])=>k===s.microphone))mics.push([s.microphone,s.microphone+' (missing)']);
-  html+=group('Voice',sw('Microphone','Record your voice only during capture.','recordMicrophone')+(s.recordMicrophone?setting('Device',hw.mics.length?'Changes take effect on the next capture.':'No devices available. Connect a microphone.',select('microphone',s.microphone,mics,'Microphone')):'')+setting('Available Devices','Microphones found · '+hw.mics.length,btn('hardware','Refresh','')));
+  const voice=s.recordMicrophone?
+   setting('Device',hw.mics.length?'Changes take effect on the next capture.':'No devices available. Connect a microphone.',select('microphone',s.microphone,mics,'Microphone'))+
+   setting('Noise Suppression','RNNoise filters microphone noise only. 0% is off, 100% is fully filtered. Save with Ctrl+S to apply.',slide('micSuppression',s,0,100,'Noise suppression in percent','%')):'';
+  html+=group('Voice',sw('Microphone','Record your voice only during capture.','recordMicrophone')+voice+
+   setting('Available Devices','Microphones found · '+hw.mics.length,btn('hardware','Refresh','')));
  }
  if(tab==='storage'){
   html=group('Local Recordings',setting('Clips Folder','Existing files stay in place.','<div class="bar"><span class="trim" data-tip="'+esc(s.saveDestination)+'">'+esc(s.saveDestination)+'</span>'+ib('browse','folder','Choose folder')+'</div>')+
@@ -127,7 +132,7 @@ function preferences(){
  }
  if(tab==='app'){
   html=group('Controls',setting('Save Replay',shortcutNote(),btn('pick',picking?'Press Keys…':keyNames(s).join(' + '),'',picking?'main':''))+
-   setting('Start With Windows','Open in the system tray with capture off.',toggle('startup',autoStart,'Launch at sign-in'))+sw('Close To Tray','Keep Retracement running when you close the window.','closeToTray')+sw('Desktop Notifications','Show a notification in the top-right corner when Retracement is in the background.','notify'));
+   setting('Start With Windows','Start Instant Replay in the tray at sign-in using the saved capture source.',toggle('startup',autoStart,'Launch at sign-in'))+sw('Close To Tray','Keep Retracement running when you close the window.','closeToTray')+sw('Desktop Notifications','Show a notification in the top-right corner when Retracement is in the background.','notify'));
   html+=group('Interface',setting('Theme','Follow Windows or choose an appearance.',seg('theme',s.theme,[['dark','Dark'],['light','Light'],['system','System']]))+sw('Diagnostic Log','Local log in the Retracement folder under %LOCALAPPDATA%.','debugLogging'));
   html+=group('Updates',setting('Retracement '+version,'Update installs the new version and restarts Retracement. An active replay is saved first.','<div class="bar" id="updates">'+updateButtons()+'</div>'));
  }
@@ -199,13 +204,8 @@ function updateAudio(key,input){
  if(!updated)return;
  // Keep the switch alive. Insert/remove the dependent rows as a single unit.
  const before=surface.offsetHeight;
- if(key==='recordMicrophone'){
-  current.nextElementSibling?.querySelector('select')?.closest('.setting').remove();
-  if(input.checked)current.after(updated.children[1])
- }else{
-  while(current.nextElementSibling)current.nextElementSibling.remove();
-  for(const row of [...updated.children].slice(1))surface.append(row)
- }
+ while(current.nextElementSibling)current.nextElementSibling.remove();
+ for(const row of [...updated.children].slice(1))surface.append(row)
  const after=surface.offsetHeight,duration=motionTime('--page');
  if(duration&&before!==after){
   surface.expand?.cancel();

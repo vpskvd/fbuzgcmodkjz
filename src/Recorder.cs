@@ -318,6 +318,7 @@ public sealed class RecorderEngine : IDisposable
             method: _specific ? CaptureMethod.Wgc : ResolveCaptureMethod(_captureSettings.CaptureMethod),
             captureMic: _captureSettings.RecordMicrophone && !string.IsNullOrWhiteSpace(_captureSettings.Microphone),
             micDevice: _captureSettings.Microphone,
+            micSuppression: _captureSettings.MicSuppression,
             targetWindow: window,
             captureOptions: (uint)((_captureSettings.CaptureClientArea ? 1 : 0) | (_captureSettings.CaptureCursor ? 2 : 0) | (_captureSettings.CaptureRoundedCorners ? 8 : 0) | (_captureSettings.CaptureSecondaryWindows ? 16 : 0) | (_specific && !selectedAudio ? 64 : 0))
                 | scaleBitrateWithResolution,
@@ -557,6 +558,11 @@ public sealed class RecorderEngine : IDisposable
             }
         }
 
+        // Armed window capture may still be waiting for its first frame.
+        // No file or category directory should be created for an empty ring.
+        if (!_engine.TryGetBufferStats(out long bytes, out long ms) || bytes == 0 || ms < 500)
+            return new SaveReplayResult(SaveReplayOutcome.NoSegments);
+
         string category = ResolveSaveCategory();
         string categoryFolder = Path.Combine(destDir, category);
         try
@@ -745,6 +751,9 @@ internal static class IrNative
     internal static extern int IR_SetAudioApps(IntPtr engine, [MarshalAs(UnmanagedType.LPWStr)] string? appsList);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int IR_SetMicSuppression(IntPtr engine, uint percent);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int IR_SetPaused(IntPtr engine, int paused);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -891,7 +900,7 @@ public sealed class ReplayEngine : IDisposable
     public bool StartBuffering(int monitorIndex, int ringSeconds, int fps, int bitrateKbps,
         bool captureAudio, EncoderPreference preference, CaptureMethod method = CaptureMethod.Wgc,
         bool captureMic = false, string? micDevice = null, IntPtr targetWindow = default, uint captureOptions = 11,
-        int outputWidthCap = 3840, int outputHeightCap = 2160, string[]? systemAudioApps = null)
+        int outputWidthCap = 3840, int outputHeightCap = 2160, string[]? systemAudioApps = null, int micSuppression = 0)
     {
         lock (_opLock)
         {
@@ -928,6 +937,12 @@ public sealed class ReplayEngine : IDisposable
                 return false;
             }
 
+            if (IrNative.IR_SetMicSuppression(_engine, captureMic ? (uint)micSuppression : 0) != IrNative.OK)
+            {
+                _hasError = true;
+                Logger.Error("could not configure microphone noise suppression.");
+                return false;
+            }
             string wantedMic = (micDevice ?? "").Trim();
             int rc = IrNative.IR_Start(_engine, mon, secs, rate, bps, capW, capH,
                 captureAudio ? 1 : 0, captureMic ? 1 : 0,

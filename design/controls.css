@@ -3,13 +3,13 @@
  --reading:.1px;--inset:18px;--nav-gap:4px;--nested:12px;--option-h:31px;--float-pad:6px;--field-size:12px;
  --fast:150ms;--time:255ms;--open:190ms;--close:115ms;--page:270ms;
  --glide:cubic-bezier(.3,.04,.16,1);--curve:cubic-bezier(.25,.55,.18,1);
- --float:color-mix(in srgb,var(--surface) 85%,var(--lift) 9%);
- --floating-shadow:0 2px 10px #0005,0 0 0 1px color-mix(in srgb,var(--sub) 8%,transparent);
+ --float:rgb(17 18 28 / 79%);--frost:blur(15px) saturate(125%);
+ --floating-shadow:0 4px 16px #0008,0 1px 5px #0005,inset 0 1px #ffffff09;
  --highlight:color-mix(in srgb,var(--text) 6%,transparent);
 }
 @media(max-width:785px){:root{--inset:12px}}
 @media(min-width:1000px){:root{--field-size:var(--body)}}
-:root[data-tone=light]{--floating-shadow:0 2px 10px #0003,0 0 0 1px #0000000c}
+:root[data-tone=light]{--float:rgb(239 239 244 / 87%);--floating-shadow:0 2px 10px #0003,0 0 0 1px #0000000c}
 @media(prefers-reduced-motion:reduce){:root{--fast:0ms;--time:0ms;--open:0ms;--close:0ms;--page:0ms}}
 
 body,button,input{letter-spacing:var(--reading)}
@@ -62,7 +62,21 @@ main{view-transition-name:studio}
 @keyframes control-in{from{opacity:0;translate:0 4px}}
 /* The native timeline and its DOM fallback must share a stationary origin. */
 #edit:not([hidden]){animation:status-in var(--time) var(--curve)}
-.movie-head,.stage,.playerbar,.notice{animation:control-in var(--time) var(--curve)}
+.movie-head,.playerbar,.notice{animation:control-in var(--time) var(--curve)}
+/* Reveal the resting library under the outgoing player, with no animation
+   or resized snapshot on the library header, footer or navigation. */
+:root.leaving-player main{view-transition-name:none}
+:root.leaving-player body.watching #work{view-transition-name:movie}
+::view-transition-group(movie){animation:none}
+::view-transition-old(movie){animation:movie-out var(--time) var(--curve) both;mix-blend-mode:normal}
+@keyframes movie-out{from{opacity:1;translate:0 0}to{opacity:0;translate:0 20px}}
+body.watching #work{animation:status-in var(--open) ease-out}
+dialog[open]{animation:modal-in var(--open) var(--curve) both}
+dialog[open]::backdrop{animation:status-in var(--open) ease-out both}
+dialog[open].closing{pointer-events:none;animation:modal-out var(--close) ease-in both}
+dialog[open].closing::backdrop{animation:status-in var(--close) ease-in reverse both}
+@keyframes modal-in{from{opacity:0;translate:0 10px;scale:.98}to{opacity:1;translate:0;scale:1}}
+@keyframes modal-out{from{opacity:1;translate:0;scale:1}to{opacity:0;translate:0 7px;scale:.985}}
 
 /* Field and menu have separate width constraints so long names can wrap. */
 .choice{display:inline-flex;min-width:0;max-width:100%;flex:none;-webkit-app-region:no-drag}
@@ -82,7 +96,7 @@ main{view-transition-name:studio}
 input[type=range]{transition:none;touch-action:none;cursor:pointer}
 input[type=range]::-webkit-slider-thumb{transition:none}
 .toolbar .sourceGroup .field{border-left:0;border-radius:0 5px 5px 0}
-.prefs input:not([type=checkbox]){background:var(--sunken);border-color:transparent;border-radius:6px;padding-inline:10px;height:28px;line-height:18px}
+.prefs input:not([type=checkbox],[type=range]){background:var(--sunken);border-color:transparent;border-radius:6px;padding-inline:10px;height:28px;line-height:18px}
 input::placeholder{color:var(--quiet);opacity:1}
 [data-do=scan].square{display:grid;place-items:center;aspect-ratio:1}
 [data-do=scan].square svg{width:14px;height:14px}
@@ -94,14 +108,28 @@ input::placeholder{color:var(--quiet);opacity:1}
 .strip .choice:last-child{width:124px}
 .strip .field,.setting .field{height:var(--button);font-size:var(--body)}
 .playerbar .choice,.ratio .choice{width:76px}
-.playerbar input[type=range]{appearance:none;border:0;border-radius:var(--round);height:4px;
- background:linear-gradient(to right,var(--accent) var(--fill,0%),var(--track) var(--fill,0%))}
+.prefs .slide input[type=range],.playerbar input[type=range]{appearance:none;border:0;border-radius:var(--round);height:22px;
+ background:linear-gradient(to right,var(--accent) var(--fill,0%),var(--track) var(--fill,0%)) center/100% 4px no-repeat}
 .playerbar input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;background:var(--white);border-radius:50%}
 .playerbar #elapsed,.playerbar #total{font-variant-numeric:tabular-nums}
 .playerbar #elapsed{min-width:32px}
 .choice .field,.pop button,#choices [role=option]{text-align:left}
 .input,.field,#pop,#choices,.toast-item{-webkit-app-region:no-drag}
-.pop,#pop.finder{background:var(--float);backdrop-filter:blur(16px);box-shadow:var(--floating-shadow);border:none;animation:none}
+/* Backdrop blur is confined to overlays. Keep the video and native
+   editor track on unfiltered surfaces. */
+.pop,#pop.finder,dialog,body.full .deck:not(.cutting){
+ background:var(--float);backdrop-filter:var(--frost);box-shadow:var(--floating-shadow);border:none
+}
+.pop,#pop.finder{animation:none}
+:root[data-tone=dark] #rail{background:radial-gradient(ellipse at 18% 82%,#2539671c,transparent 58%),var(--rail)}
+:root[data-tone=dark] body:not(.watching) #work{background:radial-gradient(ellipse at 90% 95%,#1d286121,transparent 56%),var(--base)}
+:root[data-tone=dark] :is(.workspace,.prefs) .surface{
+ background:linear-gradient(120deg,#ffffff03,transparent 62%),color-mix(in srgb,var(--surface) 94%,transparent)
+}
+:root[data-tone=dark] :is(.accent,.link,.control .info.accent){color:var(--accent-hover)}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ :root,:root[data-tone=light]{--float:var(--surface);--frost:none}
+}
 .pop{z-index:16;padding:var(--float-pad);border-radius:var(--panel);overflow:hidden;width:220px;color:var(--text)}
 .pop[inert]{pointer-events:none}
 .pop button,#choices [role=option]{display:flex;align-items:center;gap:10px;min-height:var(--option-h);padding:0 var(--m);

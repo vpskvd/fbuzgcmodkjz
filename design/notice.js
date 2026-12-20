@@ -1,11 +1,11 @@
 'use strict';
 // One notification queue for the studio. Align the right edge, stack from the top.
-function notifyUser(text,{title='Retracement',error=false,kind='check',lifetime=error?3600:2000}={}){
+function notifyUser(text,{title='Retracement',error=false,lifetime=error?3600:2000}={}){
  let root=document.querySelector('#toast');
  if(!root){root=document.createElement('div');root.id='toast';root.role='status';document.body.append(root)}
  if(root.hidden){root.replaceChildren();root.hidden=false}
  const note=document.createElement('div');note.className='toast-item'+(error?' is-error':'');
- const glyph=document.createElement('div');glyph.className='toast-art';glyph.innerHTML=icon(error?'warn':kind);
+ const glyph=document.createElement('img');glyph.className='toast-art';glyph.src='mark.png';glyph.alt='';glyph.draggable=false;
  const body=document.createElement('div');body.className='toast-content';
  const heading=document.createElement('strong');heading.textContent=title;
  const caption=document.createElement('span');caption.textContent=text;body.append(heading,caption);

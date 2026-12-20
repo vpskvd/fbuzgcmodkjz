@@ -80,6 +80,17 @@ unsafe fn process_client(pid: u32) -> Result<IAudioClient> {
     object.ok_or_else(|| Error::from_hresult(E_FAIL))?.cast()
 }
 impl ComApartment {
+    // Enumerators are also called from the WinForms STA during Apply.
+    // Balance exactly one successful initialization on either apartment.
+    unsafe fn for_query() -> windows::core::Result<Self> {
+        match Self::new() {
+            Err(e) if e.code() == RPC_E_CHANGED_MODE => {
+                CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+                Ok(Self)
+            }
+            result => result,
+        }
+    }
     unsafe fn new() -> windows::core::Result<Self> {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
         Ok(Self)
@@ -197,16 +208,7 @@ unsafe fn endpoint_peak_pct(device: &IMMDevice) -> i32 {
 
 pub fn mic_default_name() -> Option<String> {
     unsafe {
-        // Settings load on WinUI's STA. Balance the successful initialization
-        // without changing the apartment required by the audio workers.
-        let _apartment = match ComApartment::new() {
-            Ok(apartment) => apartment,
-            Err(error) if error.code() == RPC_E_CHANGED_MODE => {
-                CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()?;
-                ComApartment
-            }
-            Err(_) => return None,
-        };
+        let _apartment = ComApartment::for_query().ok()?;
         let enumerator = enumerator().ok()?;
         if let Some((_, name)) = default_capture_device(&enumerator) {
             return Some(name);
@@ -230,7 +232,7 @@ pub fn mic_default_name() -> Option<String> {
 
 pub fn probe_mic_state(wanted_name: Option<&str>, detect_loudest: bool) -> (String, i32, bool) {
     unsafe {
-        let Ok(_apartment) = ComApartment::new() else {
+        let Ok(_apartment) = ComApartment::for_query() else {
             return (String::new(), 0, false);
         };
         let Ok(enumerator) = enumerator() else {
@@ -302,7 +304,7 @@ pub fn probe_mic_state(wanted_name: Option<&str>, detect_loudest: bool) -> (Stri
 
 pub fn mic_devices() -> Vec<String> {
     unsafe {
-        let Ok(_apartment) = ComApartment::new() else {
+        let Ok(_apartment) = ComApartment::for_query() else {
             return Vec::new();
         };
         let Ok(enumerator) = enumerator() else {
@@ -348,11 +350,11 @@ unsafe fn resolve_mic_device(name: Option<&str>) -> windows::core::Result<(IMMDe
         for exact in [true, false] {
             for index in 0..devices.GetCount()? {
                 let device = devices.Item(index)?;
-                let dev_name = device_name(&device)?;
+                let Ok(dev_name) = device_name(&device) else { continue; };
                 let matched = if exact {
-                    dev_name == target
+                    dev_name.trim() == target
                 } else {
-                    dev_name.eq_ignore_ascii_case(target)
+                    dev_name.trim().eq_ignore_ascii_case(target)
                 };
                 if matched {
                     return Ok((device, dev_name));
@@ -769,6 +771,44 @@ impl AppAudioSlot {
     }
 }
 
+// A WASAPI timestamp refers to the first sample, not the time the worker
+// woke up. Keep a clock per capture client (including per-app loopback).
+#[derive(Default)]
+struct PacketClock {
+    next: Option<i64>,
+}
+
+impl PacketClock {
+    fn locate(&mut self, frames: u32, timestamp: u64, flags: u32, now: i64) -> (i64, u32) {
+        let duration = pts_of(frames as i64);
+        let discontinuity = flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0;
+        let unreliable = timestamp == 0
+            || flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0 as u32 != 0
+            || timestamp > now.saturating_add(SECOND_100NS / 20) as u64;
+        let start = if !unreliable {
+            timestamp as i64
+        } else if let Some(expected) = self.next.filter(|&t| {
+            !discontinuity && t.abs_diff(now) <= (SECOND_100NS / 2) as u64
+        }) {
+            // A stalled worker can receive many packets in one wakeup.
+            // Stamping the queue with "now" delays the whole stream.
+            expected
+        } else {
+            now.saturating_sub(duration)
+        };
+        let next = self.next.unwrap_or(start);
+        // Keep sub-millisecond scheduling jitter out of the audio. If a
+        // device runs fast or recovers from a bad timestamp, don't let an
+        // old future PTS shift every subsequent packet. Skip only samples
+        // that are already covered by this stream on the common timeline.
+        let overlap = next.saturating_sub(start).saturating_sub(SECOND_100NS / 1000);
+        let skip = sample_index(overlap.max(0)).min(frames as i64) as u32;
+        let pts = start.max(next);
+        self.next = Some(pts.saturating_add(pts_of((frames - skip) as i64)));
+        (pts, skip)
+    }
+}
+
 unsafe fn capture_process_pcm(
     shared: &Arc<SharedState>,
     stop: &AtomicBool,
@@ -786,31 +826,26 @@ unsafe fn capture_process_pcm(
     client.Start()?;
     let _stream = AudioStream(client);
 
-    let mut previous_end = 0;
+    let mut clock = PacketClock::default();
     while shared.running.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
         let _ = WaitForSingleObject(event.0, 50);
         while capture.GetNextPacketSize()? > 0 {
             let (mut data, mut frames, mut flags, mut qpc) = (std::ptr::null_mut(), 0, 0, 0u64);
             capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut qpc))?;
-            let duration = frames as i64 * SECOND_100NS / OUT_RATE as i64;
-            let time = if qpc == 0 || flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0 as u32 != 0 {
-                crate::qpc100ns().saturating_sub(duration)
-            } else {
-                qpc.min(i64::MAX as u64) as i64
-            }.max(previous_end);
-            previous_end = time.saturating_add(duration);
+            let (time, skip) = clock.locate(frames, qpc, flags, crate::qpc100ns());
+            let used = frames - skip;
             let pts = shared.capture_time(time);
-            let pcm = if pts.is_some() && frames > 0 && !data.is_null()
+            let pcm = if pts.is_some() && used > 0 && !data.is_null()
                 && flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 == 0
             {
-                std::slice::from_raw_parts(data, frames as usize * 4).to_vec()
+                std::slice::from_raw_parts(data.add(skip as usize * 4), used as usize * 4).to_vec()
             } else {
                 Vec::new()
             };
             capture.ReleaseBuffer(frames)?;
             Sink::System.note_event(shared);
             if let Some(pts) = pts.filter(|_| !pcm.is_empty()) {
-                shared.store_system_audio(pcm, frames, pts);
+                shared.store_system_audio(pcm, used, pts);
             }
         }
     }
@@ -894,6 +929,7 @@ unsafe fn run_client(
     device: Option<&IMMDevice>,
     sink: Sink,
 ) -> windows::core::Result<()> {
+    let mut voice = (sink == Sink::Microphone).then(|| crate::voice::MicStream::new(shared));
     let channels = if sink == Sink::Microphone { 1 } else { 2 };
     let format = pcm_format(channels);
     let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
@@ -916,6 +952,7 @@ unsafe fn run_client(
         None
     };
     let mut packet = Vec::new();
+    let mut clock = PacketClock::default();
     while shared.running.load(Ordering::Acquire) {
         if let Some(silence) = &silence {
             silence.feed();
@@ -940,23 +977,22 @@ unsafe fn run_client(
             }
             capture.ReleaseBuffer(frames)?;
             sink.note_event(shared);
-            let time =
-                if timestamp == 0 || flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0 as u32 != 0 {
-                    crate::qpc100ns()
-                } else {
-                    timestamp.min(i64::MAX as u64) as i64
-                };
+            let (time, skip) = clock.locate(frames, timestamp, flags, crate::qpc100ns());
+            if skip == frames { continue; }
+            let payload = &packet[skip as usize * channels as usize * 2..];
             let timestamp = if sink == Sink::Microphone {
                 shared.microphone_time(time)
             } else {
                 shared.capture_time(time)
             };
             let Some(pts) = timestamp else {
+                if let Some(mic) = &mut voice { mic.interrupt(); }
                 continue;
             };
-            match sink {
-                Sink::System => shared.push_audio_at(&packet, frames, pts),
-                Sink::Microphone => shared.push_mic_at(&packet, frames, pts),
+            if let Some(mic) = &mut voice {
+                mic.packet(payload, pts, flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0);
+            } else {
+                shared.push_audio_at(payload, frames - skip, pts);
             }
         }
     }
@@ -1033,14 +1069,9 @@ fn spans(ring: &[RingAudio], channels: usize) -> Vec<Span> {
 }
 
 fn clamp_spans(v: Vec<Span>, lo: i64) -> Vec<Span> {
-    v.into_iter()
-        .filter(|s| s.end > lo)
-        .map(|s| Span {
-            start: s.start.max(lo),
-            end: s.end,
-            idx: s.idx,
-        })
-        .collect()
+    // Keep the original start so accumulate() indexes into the correct part
+    // of a packet that straddles the beginning of the requested window.
+    v.into_iter().filter(|s| s.end > lo).collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1376,6 +1407,55 @@ mod tests {
             WIDE,
         );
         assert_eq!(total_frames(&out), 5280);
+    }
+
+    #[test]
+    fn stalled_reader_does_not_shift_one_track() {
+        let mut clock = PacketClock::default();
+        let base = SECOND_100NS;
+        let error = AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0 as u32;
+        for i in 0..200 {
+            let at = base + pts(i * 480);
+            // 300 ms backlog. The first 5 queued packets lost their timestamps.
+            let now = if (10..40).contains(&i) { base + pts(40 * 480) } else { at + pts(480) };
+            let bad = (10..15).contains(&i);
+            let result = clock.locate(480, if bad { 0 } else { at as u64 }, if bad { error } else { 0 }, now);
+            assert_eq!(result, (at, 0));
+        }
+    }
+
+    #[test]
+    fn device_drift_is_bounded_and_real_gaps_stay_silent() {
+        let mut clock = PacketClock::default();
+        let mut last = 0;
+        for i in 0..60_000 {
+            let actual = SECOND_100NS + i * (pts(480) - 25);
+            let (start, skip) = clock.locate(480, actual as u64, 0, actual + pts(480));
+            assert!(start >= last && start - actual <= SECOND_100NS / 1000 + pts(2));
+            assert!(skip <= 1);
+            last = start + pts((480 - skip) as i64);
+        }
+        let resume = last + SECOND_100NS;
+        assert_eq!(clock.locate(480, resume as u64, 1, resume + pts(480)), (resume,0));
+    }
+
+    #[test]
+    fn first_and_future_timestamp_errors_recover() {
+        let mut clock = PacketClock::default();
+        assert_eq!(clock.locate(480, 0, 0, 1_100_000), (1_000_000, 0));
+        assert_eq!(clock.locate(480, 20_000_000, 0, 1_200_000), (1_100_000, 0));
+        assert_eq!(clock.locate(480, 1_200_000, 0, 1_300_000), (1_200_000, 0));
+        assert_eq!(clock.locate(480, 0, 0, 60_100_000), (60_000_000, 0));
+    }
+
+    #[test]
+    fn partial_first_packet_starts_at_the_correct_sample() {
+        let mut packet = mono_pkt(0,480,0);
+        packet.data = pcm16(&(0..480).collect::<Vec<i16>>());
+        let y=flat(&mix(&[], &[packet], 100));
+        assert_eq!(y.len(),200);
+        assert_eq!(y[0],380);
+        assert_eq!(y[199],479);
     }
 
     #[test]

@@ -13,6 +13,7 @@ public sealed class Settings
     public string SystemAudioMode { get; set; } = "All";
     public List<string> SystemAudioApps { get; set; } = [];
     public bool RecordMicrophone { get; set; }
+    public int MicSuppression { get; set; }
     public string QualityPreset { get; set; } = "Balanced";
     public string EncoderChoice { get; set; } = "Auto";
     public string CaptureMethod { get; set; } = "Auto";
@@ -33,7 +34,7 @@ public sealed class Settings
     public int ReserveGb { get; set; } = 2;
     public void Validate()
     {
-        if(ReplayDurationSeconds is <5 or >600 || FrameRate is not (30 or 60 or 120) ||
+        if(MicSuppression is <0 or >100 || ReplayDurationSeconds is <5 or >600 || FrameRate is not (30 or 60 or 120) ||
            QualityPreset is not ("Low" or "Balanced" or "High") || CaptureTarget is not ("Display" or "SpecificWindows") ||
            EncoderChoice is not ("Auto" or "Software" or "Hardware") || CaptureMethod is not ("Auto" or "Wgc" or "Dxgi") ||
            Theme is not ("dark" or "light" or "system") || ReserveGb is <0 or >1000 || CaptureMonitorIndex < 0 ||
@@ -58,7 +59,7 @@ public sealed class Settings
             if(ReplayEngine.EnumerateMonitors().Count<=CaptureMonitorIndex) throw new IOException("Display unavailable. Refresh the display list.");
             if(CaptureMethod=="Dxgi" && !ReplayEngine.DxgiDuplicationSupported()) throw new IOException("DXGI unavailable. Choose WGC.");
         }
-        if(RecordMicrophone && !(Microphone=="auto" ? ReplayEngine.GetDefaultMicrophoneName().Length>0 : ReplayEngine.EnumerateMicrophones().Contains(Microphone)))
+        if(RecordMicrophone && !(Microphone=="auto" ? ReplayEngine.GetDefaultMicrophoneName().Length>0 : ReplayEngine.EnumerateMicrophones().Contains(Microphone.Trim(),StringComparer.OrdinalIgnoreCase)))
            throw new IOException("Microphone unavailable. Connect it or turn off microphone capture.");
     }
 }

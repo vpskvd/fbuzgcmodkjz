@@ -112,6 +112,10 @@ body:has(.finder:not([hidden])) header{-webkit-app-region:no-drag}
 .toolbar [data-do=revert]:not([hidden]){animation:pageIn var(--time) var(--curve)}
 .setting{padding:var(--s) var(--inset)}
 .setting strong{line-height:17px}
+.setting>.choice:has([data-key=microphone]),.setting>.slide{width:258px;max-width:52%;gap:8px}
+.prefs .slide input[type=number]{padding-inline:3px}
+.setting .slide input[type=range]{min-width:0}
+.setting .slide .unit{color:var(--sub);margin-left:-4px}
 .setting small{line-height:16px}
 #view:has(.prefs){padding-bottom:0}
 .prefs>.surface:last-child{margin-bottom:var(--m)}

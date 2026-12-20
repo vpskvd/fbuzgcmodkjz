@@ -896,22 +896,13 @@ pub fn mux_to_mp4_until(
         trim_start = newest_end - seconds_back as i64 * SECOND_100NS;
     }
 
-    let mut start = 0usize;
-    if seconds_back > 0 {
-        let mut before: Option<usize> = None;
-        for (i, s) in v.iter().enumerate() {
-            if s.pts100ns >= trim_start {
-                break;
-            }
-            if s.keyframe {
-                before = Some(i);
-            }
-        }
-        start = match before {
-            Some(i) => i,
-            None => v.iter().position(|s| s.keyframe).unwrap_or(0),
-        };
-    }
+    // Never label a dependent frame as the start of an independently
+    // playable file, even when the memory cap evicted the old GOP.
+    let Some(start) = v.iter().rposition(|s| s.keyframe && s.pts100ns <= trim_start)
+        .or_else(|| v.iter().position(|s| s.keyframe))
+    else {
+        return IR_NOT_ENOUGH_DATA;
+    };
 
     let first_pts = if v.len() - start == 1 && trim_start != i64::MIN {
         v[start].pts100ns.max(trim_start)
@@ -1103,6 +1094,16 @@ mod tests {
     use super::*;
 
     const RATE: u32 = 48_000;
+
+    #[test]
+    fn missing_keyframe_after_eviction_does_not_create_a_broken_clip() {
+        let path = std::env::temp_dir().join(format!("ir-missing-key-{}.mp4", std::process::id()));
+        let video = [VideoSample { data: &[0, 0, 1, 0x41, 0x99], keyframe: false, pts100ns: 0 }];
+        let rc = mux_to_mp4_until(&path.to_string_lossy(), &video, &[], RATE, 2, 60,
+            64, 48, 5, SECOND_100NS);
+        assert_eq!(rc, IR_NOT_ENOUGH_DATA);
+        assert!(!path.exists());
+    }
 
     #[test]
     fn streamed_annexb_samples_have_correct_sizes_offsets_and_payloads() {

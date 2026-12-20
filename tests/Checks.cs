@@ -5,7 +5,7 @@ using Windows.Media.Editing;
 using Windows.Storage;
 namespace Retracement;
 
-internal static class Checks
+internal static partial class Checks
 {
     internal static string Root="";
     internal static uint PatternPid;
@@ -46,8 +46,10 @@ internal static class Checks
             f.Shown+=(_,_)=>{f.Activate();sound.PlayLooping();};
             Application.Run(f);sound.Stop();
         }else if(args.Contains("--session")){
-            using var shell=new Shell(false);
-            shell.Shown+=async(_,_)=>await shell.RecordSession();
+            bool signIn=args.Contains("--signin");
+            if(signIn)Store.Write("settings",SessionSettings());
+            using var shell=new Shell(signIn,signIn);
+            shell.Shown+=async(_,_)=>await shell.RecordSession(signIn);
             Application.Run(shell);
         }else if(args.Contains("--ui")){
             using var shell=new Shell(false);
@@ -55,9 +57,18 @@ internal static class Checks
             shell.Shown+=async(_,_)=>await shell.Snapshots(args.Contains("--small"));
             Application.Run(shell);
         }else{
+            bool longRun=args.Contains("--long");
             using var form=new Pattern();
+            if(longRun){
+                form.FormBorderStyle=FormBorderStyle.None;
+                form.ClientSize=new(1920,1080);
+                form.StartPosition=FormStartPosition.Manual;
+                form.Location=Screen.PrimaryScreen!.Bounds.Location;
+                form.ShowInTaskbar=false;
+                form.Shown+=(_,_)=>form.SendToBack();
+            }
             form.Shown+=async(_,_)=>{
-                try{await Task.Delay(350);var hwnd=form.Handle;await Task.Run(()=>Media(hwnd));Log("DONE");}
+                try{await Task.Delay(350);var hwnd=form.Handle;await Task.Run(()=>Media(hwnd,longRun?60:5));Log("DONE");}
                 catch(Exception e){Log("FAIL "+e);Environment.ExitCode=1;}
                 finally{form.Close();}
             };
@@ -65,7 +76,7 @@ internal static class Checks
         }
         return true;
     }
-    static async Task Media(IntPtr hwnd){
+    static async Task Media(IntPtr hwnd,int seconds){
         var s=new Settings{RecordSystemAudio=false,ReplayDurationSeconds=5};
         s.Validate();Store.Write("test",s);Check(Store.Read<Settings>("test").ReplayDurationSeconds==5,"JSON round trip");
         foreach(var i in new[]{4,601}){s.ReplayDurationSeconds=i;bool invalid=false;try{s.Validate();}catch(InvalidDataException){invalid=true;}Check(invalid,"duration "+i);}
@@ -82,15 +93,15 @@ internal static class Checks
         var file=Path.Combine(folder,"Run "+Guid.NewGuid().ToString("N")[..5]+".mp4");
         using var r=new ReplayEngine();
         var sw=Stopwatch.StartNew();
-        Check(r.StartBuffering(0,5,60,20000,false,EncoderPreference.Auto,CaptureMethod.Wgc,false,null,hwnd,11|128),"WGC own window start "+sw.ElapsedMilliseconds+" ms");
+        Check(r.StartBuffering(0,seconds,60,20000,false,EncoderPreference.Auto,CaptureMethod.Wgc,false,null,hwnd,11|128),"WGC own window start "+sw.ElapsedMilliseconds+" ms");
         var proc=Process.GetCurrentProcess();var cpu=proc.TotalProcessorTime;
         sw.Restart();
-        await Task.Delay(6700);
+        await Task.Delay(seconds*1000+1700);
         proc.Refresh();var t=r.ReadStats();
         Log($"wall {sw.ElapsedMilliseconds} ms, CPU {(proc.TotalProcessorTime-cpu).TotalMilliseconds/sw.ElapsedMilliseconds/Environment.ProcessorCount*100:F2}% total, ws {proc.WorkingSet64/1048576} MiB including test pattern");
         Log(JsonSerializer.Serialize(t));
-        Check(t.Frames>30 && t.Bytes>0 && t.Ms>=3800,"ring and rollover");
-        sw.Restart();int rc=r.SaveReplay(file,5);
+        Check(t.Frames>30 && t.Bytes>0 && t.Ms>=seconds*1000-100,"ring and rollover");
+        sw.Restart();int rc=r.SaveReplay(file,seconds);
         Check(rc==0,"MP4 save code "+rc+" in "+sw.ElapsedMilliseconds+" ms");
         r.SetPaused(true);await Task.Delay(300);long pts=r.ReadStats().Ms;await Task.Delay(600);
         Check(r.ReadStats().Ms==pts,"pause holds ring");
@@ -103,6 +114,21 @@ internal static class Checks
         Check(JsonSerializer.Serialize(await Library.Metadata(clip)).Contains("data:image/"),"thumbnail");
         var source=await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(file));
         Log("source "+source.OriginalDuration.TotalSeconds+" s "+source.GetVideoEncodingProperties().Width+"x"+source.GetVideoEncodingProperties().Height);
+        Check(Math.Abs(source.OriginalDuration.TotalSeconds-seconds)<.055,$"{seconds}-second replay after ring rollover");
+        if(seconds==60)Check(source.GetVideoEncodingProperties().Width==1920&&source.GetVideoEncodingProperties().Height==1080,"1080p capture");
+        // A valid MP4 and a growing frame count can still hide black or frozen
+        // capture. Verify the actual pattern on both sides of the clip.
+        var composition=new MediaComposition();
+        composition.Clips.Add(source);
+        async Task<string> Probe(double second){
+            using var image=await composition.GetThumbnailAsync(TimeSpan.FromSeconds(second),480,0,VideoFramePrecision.NearestFrame);
+            using var stream=image.AsStreamForRead();
+            using var bitmap=new Bitmap(stream);
+            var sun=bitmap.GetPixel(240,60);
+            Check(sun.R>190&&sun.G>130&&sun.B<180,$"decoded pattern at {second} s");
+            return string.Join(",",Enumerable.Range(0,85).Select(i=>bitmap.GetPixel(240,165+i).R/32));
+        }
+        Check(await Probe(.4)!=await Probe(seconds-.8),"changing frames across saved replay");
         var dest=VideoEditor.BuildOutputPath(folder,file);
         sw.Restart();
         var req=new VideoExportRequest(file,dest,.25,2.25,new(120,50,480,360));
@@ -126,6 +152,7 @@ internal static class Checks
 }
 internal sealed class Pattern:Form
 {
+    protected override bool ShowWithoutActivation=>Environment.GetCommandLineArgs().Contains("--long");
     readonly System.Windows.Forms.Timer clock=new(){Interval=15};
     readonly Stopwatch watch=Stopwatch.StartNew();
     public Pattern(){
@@ -135,7 +162,8 @@ internal sealed class Pattern:Form
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;double t=watch.Elapsed.TotalSeconds;
-        using var sky=new LinearGradientBrush(ClientRectangle,Color.FromArgb(22,27,64),Color.FromArgb(215,105,127),90);
+        g.ScaleTransform(ClientSize.Width/960f,ClientSize.Height/540f);
+        using var sky=new LinearGradientBrush(new Rectangle(0,0,960,540),Color.FromArgb(22,27,64),Color.FromArgb(215,105,127),90);
         g.FillRectangle(sky,ClientRectangle);
         using var glow=new SolidBrush(Color.FromArgb(255,195,120));g.FillEllipse(glow,410,96,140,140);
         for(int i=0;i<4;i++){

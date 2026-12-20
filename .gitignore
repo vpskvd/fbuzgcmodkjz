@@ -7,4 +7,11 @@ engine/target/
 .vs/
 *.mp4
 *.pdb
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
 

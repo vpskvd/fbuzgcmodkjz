@@ -44,8 +44,8 @@ namespace Retracement {
             if(size<=24)m=Math.Pow(m,.85);
             int k=4*(y*size+x);
             result[k]=(byte)Math.Round(27+228*m);
-            result[k+1]=(byte)Math.Round(15+149*m);
-            result[k+2]=(byte)Math.Round(9+141*m);
+            result[k+1]=(byte)Math.Round(15+240*m);
+            result[k+2]=(byte)Math.Round(9+246*m);
             result[k+3]=(byte)Math.Round(255.0*alpha/(n*n));
         }
         return result;

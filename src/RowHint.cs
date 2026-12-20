@@ -67,6 +67,17 @@ internal sealed class RowHint : AlphaWindow
     readonly Stopwatch age=new();
     readonly System.Windows.Forms.Timer timeout=new(){Interval=4800};
     bool desktop;
+    NoticeGlass? glass;
+    bool glassDisabled;
+    int glassInset;
+    void DisableGlass(Exception ex){
+        Logger.Error("notification backdrop",ex);
+#if QA
+        Checks.Log("Backdrop fallback "+ex);
+#endif
+        glassDisabled=true;
+        glass?.Dispose();glass=null;
+    }
     Point target;
     Size imageSize;
     double level,from,to;
@@ -101,7 +112,7 @@ internal sealed class RowHint : AlphaWindow
     }
 
     // WebView renders one transparent bitmap for both in-window and detached cards.
-    internal void Present(Form owner,Control viewport,string png,string title,double y,double scale,bool noMotion,bool notification=false){
+    internal void Present(Form owner,Control viewport,string png,string title,double y,double scale,bool noMotion,bool notification=false,bool allowGlass=false){
         if(!double.IsFinite(y)||!double.IsFinite(scale)||scale<.4||scale>5)return;
         using var art=Decode(png);
         if(art==null)return;
@@ -111,6 +122,23 @@ internal sealed class RowHint : AlphaWindow
         int Px(double n)=>(int)Math.Round(n*scale);
         int pad=Px(10),right=origin.X+viewport.ClientSize.Width,middle=origin.Y+Px(y);
         var card=new Size(art.Width-2*pad,art.Height-2*pad);
+        if(card.Width<1||card.Height<1)return;
+        if(desktop){
+            using var mark=new Bitmap(Path.Combine(AppContext.BaseDirectory,"ui","mark.png"));
+            using var graphics=Graphics.FromImage(art);
+            graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            graphics.DrawImage(mark,new Rectangle(pad+Px(12),(art.Height-Px(40))/2,Px(40),Px(40)));
+            if(!glassDisabled&&allowGlass&&!SystemInformation.HighContrast&&OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)){
+                try{
+                    glassInset=pad;
+                    glass??=new NoticeGlass();
+                    glass.Prepare(card,Px(14));
+#if QA
+                    Checks.Log("Desktop composition backdrop ready");
+#endif
+                }catch(Exception ex){DisableGlass(ex);}
+            }else if(glass!=null){glass.Hide();glassInset=0;}
+        }
         var next=desktop?new Point(work.Right-Px(16)-card.Width-pad,work.Top+Px(16)-pad):
             PlaceCard(work,right,middle,card,pad,Px(5),Px(21));
 #if QA
@@ -158,6 +186,12 @@ internal sealed class RowHint : AlphaWindow
 #endif
         if(t>=1 && to==0){Finish();return true;}
         var p=new Point(target.X+(int)Math.Round((1-level)*distance),target.Y);
+        if(glass!=null&&glassInset>0){
+            var bounds=new Rectangle(p,imageSize);
+            bounds.Inflate(-glassInset,-glassInset);
+            try{glass.Place(Handle,bounds,level);}
+            catch(Exception ex){DisableGlass(ex);}
+        }
         if(!DrawAt(p,imageSize,(byte)Math.Round(255*level))){
             Logger.Warn("Hint surface unavailable ("+Marshal.GetLastWin32Error()+")");
             Finish();return true;
@@ -167,9 +201,9 @@ internal sealed class RowHint : AlphaWindow
 #endif
         return t>=1;
     }
-    void Finish(){generation++;timeout.Stop();level=to=0;Hide();ReleaseImage();}
+    void Finish(){generation++;timeout.Stop();level=to=0;glass?.Hide();Hide();ReleaseImage();}
     protected override void Dispose(bool disposing){
-        if(disposing&&!IsDisposed){generation++;timeout.Dispose();ReleaseImage();}
+        if(disposing&&!IsDisposed){generation++;timeout.Dispose();glass?.Dispose();glass=null;ReleaseImage();}
         base.Dispose(disposing);
     }
 }

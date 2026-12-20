@@ -131,7 +131,14 @@ internal sealed partial class Shell
                 if(Visible&&Opacity<1&&!animating)Transition(Destination.Studio);
                 if(!registered)Notice("Shortcut in use. Choose another in Application.",true);
                 if(Store.Warning!=null)Notice(Store.Warning,true);
-                _=Safe(Hardware);await Scan();await Poll();break;
+                _=Safe(Hardware);
+                if(startReplayOnReady){
+                    startReplayOnReady=false;
+                    // A recovered default profile could target a different display.
+                    if(Store.Warning==null)await Safe(Start);
+                    else Notice("Automatic capture skipped. Check your saved settings.",true);
+                }
+                await Scan();await Poll();break;
             case "theme":int n=m.GetProperty("dark").GetBoolean()?1:0;DwmSetWindowAttribute(Handle,20,ref n,4);
                 var frame=m.GetProperty("frame").Deserialize<string[]>()!;
                 frameLeft=ColorTranslator.FromHtml(frame[0]);frameRight=ColorTranslator.FromHtml(frame[1]);
@@ -155,7 +162,7 @@ internal sealed partial class Shell
                 break;
             case "desktopNotice":
                 desktopCard??=new RowHint();
-                desktopCard.Present(this,web,Str("png"),"",0,m.GetProperty("scale").GetDouble(),m.GetProperty("still").GetBoolean(),true);
+                desktopCard.Present(this,web,Str("png"),"",0,m.GetProperty("scale").GetDouble(),m.GetProperty("still").GetBoolean(),true,m.GetProperty("glass").GetBoolean());
                 break;
             case "hideHint":hint?.Dismiss();break;
             case "checkUpdate":await CheckUpdate();break;

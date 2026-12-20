@@ -81,12 +81,15 @@ internal static class Offline
         s.RecordMicrophone=true;s.Microphone="Unavailable-"+Guid.NewGuid();s.CaptureTarget="SpecificWindows";
         Invalid(s.CheckHardware,"missing microphone blocks start without opening it");
         s.RecordMicrophone=false;s.RecordSystemAudio=false;s.Validate();
+        s.MicSuppression=-1;Invalid(s.Validate,"reject negative microphone filter strength");
+        s.MicSuppression=101;Invalid(s.Validate,"reject microphone filter strength above 100%");
+        s.MicSuppression=0;s.Validate();
         using(var rec=new RecorderEngine(s)){
             Check(rec.SaveReplay("",workspace).Outcome==SaveReplayOutcome.NotRecording,"save while stopped");
             Check(rec.Start(""),"game wait mode");
             await Task.Delay(500);
             Check(rec.TargetState=="waiting for game"&&!rec.ReadStats().Active,"missing game never falls back to display");
-            Check(!rec.SaveReplay("",workspace).Success && !Directory.EnumerateFiles(workspace,"*",SearchOption.AllDirectories).Any(),"empty buffer produces no output");
+            Check(rec.SaveReplay("",workspace).Outcome==SaveReplayOutcome.NoSegments && !Directory.EnumerateFileSystemEntries(workspace).Any(),"empty buffer produces no files or folders");
             rec.Stop();Check(!rec.IsRunning,"wait mode stops");
         }
         string legacy=Path.Combine(workspace,"Category","replay_20260101_102030");

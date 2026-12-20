@@ -3,9 +3,15 @@ using Microsoft.Web.WebView2.Core;
 using Windows.Media.Editing;
 using Windows.Storage;
 namespace Retracement;
+internal static partial class Checks
+{
+    internal static Settings SessionSettings()=>new Settings{HotkeyVk=122,CaptureTarget="SpecificWindows",ReplayDurationSeconds=5,
+               RecordSystemAudio=true,SystemAudioMode="SelectedApps",SystemAudioApps=["retracementpattern.exe"],
+               RecordMicrophone=false,SpecificWindows=[new("Test drive","RetracementPattern.exe","Retracement QA")],Notify=false};
+}
 internal sealed partial class Shell
 {
-    internal async Task RecordSession(){
+    internal async Task RecordSession(bool signIn){
         Process? pattern=null;
         async Task Until(Func<bool> ok,string name){
             for(int i=0;i<100&&!ok();i++)await Task.Delay(100);
@@ -13,16 +19,22 @@ internal sealed partial class Shell
             Checks.Log("PASS "+name);
         }
         try{
-            await Until(()=>ready&&lastState=="stopped","Page ready");
             string tester=Path.Combine(AppContext.BaseDirectory,"RetracementPattern.exe");
-            var s=new Settings{HotkeyVk=122,CaptureTarget="SpecificWindows",ReplayDurationSeconds=5,
-               RecordSystemAudio=true,SystemAudioMode="SelectedApps",SystemAudioApps=["retracementpattern.exe"],
-               RecordMicrophone=false,SpecificWindows=[new("Test drive","RetracementPattern.exe","Retracement QA")],Notify=false};
-            await Apply(s,StartupManager.IsEnabled());
-            await Task.Delay(700);
-            await core!.ExecuteScriptAsync("go('home');$('[data-do=start]').click()");
+            var s=Checks.SessionSettings();
+            if(signIn){
+                await Until(()=>ready&&!Visible&&recorder!=null&&lastState=="waiting for game","sign-in armed from saved profile while hidden");
+                var started=recorder;
+                Raise();
+                await Until(()=>Visible&&!animating,"open sign-in session");
+                if(recorder!=started)throw new Exception("Sign-in restarted capture");
+            }else{
+                await Until(()=>ready&&lastState=="stopped","Page ready");
+                await Apply(s,StartupManager.IsEnabled());
+                await Task.Delay(700);
+                await core!.ExecuteScriptAsync("go('home');$('[data-do=start]').click()");
+            }
             await Task.Delay(800);
-            Checks.Log(await core.ExecuteScriptAsync("document.querySelector('#sessionState').textContent"));
+            Checks.Log(await core!.ExecuteScriptAsync("document.querySelector('#sessionState').textContent"));
             await Until(()=>lastState=="waiting for game","armed idle");
             pattern=Process.Start(new ProcessStartInfo(tester){UseShellExecute=false,ArgumentList={"--check",Checks.Root,"--source"}})!;
             Checks.PatternPid=(uint)pattern.Id;
@@ -50,7 +62,17 @@ internal sealed partial class Shell
             await core.ExecuteScriptAsync("document.querySelector('.commitKey').click()");
             await Until(()=>!busy&&recorder!=null&&recorder!=prior&&config.ReplayDurationSeconds==18,"Save starts a fresh recorder");
             await Until(()=>lastState=="recording"&&recorder!.ReadStats().Frames>30,"new replay buffer receives frames");
+            await core.ExecuteScriptAsync("window.reminders=0;window.originalNotice=desktopNotice;desktopNotice=d=>{if(d.text.startsWith('Capture is on.'))reminders++;originalNotice(d)}");
             ToTray();
+            await Until(()=>!Visible&&desktopCard?.Visible==true,"first tray reminder");
+            desktopCard!.Dismiss(true);
+            Raise();
+            await Until(()=>Visible&&!animating,"restore while capturing");
+            ToTray();
+            await Until(()=>!Visible&&!animating,"second tray hide");
+            await Task.Delay(300);
+            if(await core.ExecuteScriptAsync("reminders")!="1"||desktopCard.Visible)throw new Exception("Repeated or missing tray reminder");
+            Checks.Log("PASS one capture reminder across two tray hides");
             using var self=Process.GetCurrentProcess();
             var stamp=self.TotalProcessorTime;
             var wall=Stopwatch.StartNew();

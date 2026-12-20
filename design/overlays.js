@@ -31,18 +31,17 @@ function overlayBitmap(title,copy,notice=false,error=false){
  canvas.style.width=canvas.width/scale+'px';canvas.style.height=canvas.height/scale+'px';
  g.scale(scale,scale);g.translate(10,10);
  g.shadowColor='#03040c60';g.shadowBlur=8*scale;g.shadowOffsetY=scale;
- g.beginPath();g.roundRect(0,0,width,height,notice?14:10);g.fillStyle=color('surface');g.fill();
- g.shadowColor='transparent';g.lineWidth=1;g.strokeStyle=color('stroke');g.stroke();
- if(notice){
-  const mid=height/2;
-  g.beginPath();g.roundRect(12,mid-21,42,42,12);g.fillStyle=color('wash');g.fill();
-  g.lineWidth=2.4;g.lineCap='round';g.lineJoin='round';g.strokeStyle=error?color('bad'):document.documentElement.dataset.tone==='light'?'#3f4eae':color('accent');g.beginPath();
-  if(error){g.moveTo(33,mid-7);g.lineTo(33,mid+1);g.moveTo(33,mid+6);g.lineTo(33,mid+6.5)}
-  else{g.moveTo(25,mid);g.lineTo(30,mid+5);g.lineTo(41,mid-6)}g.stroke()
- }
+ // The detached window receives premultiplied pixels. Apply transparency
+ // to the panel only, keeping text and glyphs sharp on bright desktops.
+ const solid=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches;
+ g.beginPath();g.roundRect(0,0,width,height,notice?14:10);
+ g.globalAlpha=solid ? 1 : notice ? .78 : .9;
+ g.fillStyle=color('surface');g.fill();
+ g.globalAlpha=1;g.shadowColor='transparent';
+ // Desktop art is added by RowHint from the same packaged mark.png.
  let baseline=(height-ink)/2+13+(notice?1:0);
  for(const [list,weight,key] of [[head,600,'text'],[body,400,title?'sub':'text']]){
-  g.fillStyle=color(key);g.font=font(weight);
+  g.fillStyle=color(notice&&error&&weight===600?'bad':key);g.font=font(weight);
   for(const line of list){g.fillText(line,px(x),px(baseline));baseline+=lineHeight}
   baseline+=spacing
  }
@@ -52,7 +51,8 @@ function overlayData(canvas){
  return {png:canvas.toDataURL(),scale:Math.min(5,devicePixelRatio),still:!motionTime('--open')}
 }
 function desktopNotice(d){
- send('desktopNotice',overlayData(overlayBitmap(noticeTitle(d.error,d.saved),d.text,true,d.error)))
+ const glass=!matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches;
+ send('desktopNotice',{...overlayData(overlayBitmap(noticeTitle(d.error,d.saved),d.text,true,d.error)),glass})
 }
 async function prepareTray({labels,dpi,revision}){
  const scale=dpi/96,cell=Math.ceil(24*scale);

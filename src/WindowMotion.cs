@@ -8,7 +8,7 @@ internal sealed partial class Shell
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
     enum Destination { Studio, Taskbar, Tray }
     int motionId,offset;
-    bool wasMinimized,animating;
+    bool wasMinimized,animating,trayReminderShown;
     Destination destination;
 #if QA
     int motionFrames;
@@ -84,7 +84,10 @@ internal sealed partial class Shell
         if(to==Destination.Taskbar)WindowState=FormWindowState.Minimized;
         else if(to==Destination.Tray){
             Send("suspend");Hide();
-            if(recorder!=null)Notice("Capture is on. Use the tray menu to stop.");
+            if(recorder!=null && config.Notify && !trayReminderShown){
+                trayReminderShown=true;
+                Notice("Capture is on. Use the tray menu to stop.");
+            }
         }
     }
 }

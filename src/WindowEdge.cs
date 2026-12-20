@@ -7,21 +7,21 @@ namespace Retracement;
 // composited, leaving the entire WebView (including video) at native resolution.
 internal sealed class WindowEdge : AlphaWindow
 {
-    (Size,int,Color,Color,bool) key;
+    (Size,int,Color,Color) key;
     int pad;
 
     // The host and the opening in the shadow must share the exact same pixels.
-    static int Inset(int y,int radius,bool moving){
+    static int Inset(int y,int radius){
         if(y<0)return radius;
         if(y>=radius)return 0;
-        double row=moving?y+.5:y;
+        double row=y;
         double border=radius-Math.Sqrt(row*(2*radius-row));
-        return (int)(moving?Math.Round(border):Math.Ceiling(border));
+        return (int)Math.Ceiling(border);
     }
-    internal static Region Shape(Size size,int radius,bool moving=false){
+    internal static Region Shape(Size size,int radius){
         var result=new Region(new Rectangle(Point.Empty,size));
         for(int y=0;y<radius;y++){
-            int inset=Inset(y,radius,moving);
+            int inset=Inset(y,radius);
             foreach(int top in new[]{y,size.Height-1-y}){
                 result.Exclude(new Rectangle(0,top,inset,1));
                 result.Exclude(new Rectangle(size.Width-inset,top,inset,1));
@@ -30,7 +30,7 @@ internal sealed class WindowEdge : AlphaWindow
         return result;
     }
 
-    internal static unsafe Bitmap PaintEdge(Size size,int radius,int pad,Color left,Color right,bool moving=false){
+    internal static unsafe Bitmap PaintEdge(Size size,int radius,int pad,Color left,Color right){
         var b=new Bitmap(size.Width+2*pad,size.Height+2*pad,PixelFormat.Format32bppPArgb);
         var data=b.LockBits(new Rectangle(Point.Empty,b.Size),ImageLockMode.WriteOnly,b.PixelFormat);
         try{
@@ -40,15 +40,12 @@ internal sealed class WindowEdge : AlphaWindow
                 var row=(int*)((byte*)data.Scan0+(y+pad)*data.Stride);
                 new Span<int>(row,w+2*pad).Clear();
                 int dy=Math.Max(0,radius-Math.Min(y,h-1-y));
-                int inset=Inset(Math.Min(y,h-1-y),radius,moving);
+                int inset=Inset(Math.Min(y,h-1-y),radius);
                 for(int x=-pad;x<w+pad;x++){
                     if(y>=0&&y<h&&x>=inset&&x<w-inset){x=w-inset-1;continue;}
                     double dx=Math.Max(0,radius-.5-Math.Min(x,w-1-x)),v=Math.Max(0,dy-.5);
                     double d=Math.Sqrt(dx*dx+v*v)-radius;
-                    // During a shell drag DWM can present the two HWNDs a frame apart.
-                    // Keep the hard edge entirely on the host. Only a feathered
-                    // black shadow may travel independently of it.
-                    double fill=moving?0:Math.Clamp(.5-d,0,1);
+                    double fill=Math.Clamp(.5-d,0,1);
                     double shade=.28*Math.Exp(-8*Math.Pow(Math.Max(0,d)/pad,2));
                     var c=x<w/2?left:right;
                     int a=(int)Math.Round(255*(fill+(1-fill)*shade));
@@ -77,14 +74,14 @@ internal sealed class WindowEdge : AlphaWindow
         try{return EndDeferWindowPos(batch);}
         finally{movingPair=false;}
     }
-    internal bool Fit(Form owner,int radius,Color left,Color right,bool moving=false){
-        var next=(owner.Size,radius,left,right,moving);
+    internal bool Fit(Form owner,int radius,Color left,Color right){
+        var next=(owner.Size,radius,left,right);
         if(key!=next){
             pad=radius+radius/2;
-            using var surface=PaintEdge(owner.Size,radius,pad,left,right,moving);
+            using var surface=PaintEdge(owner.Size,radius,pad,left,right);
             if(!Upload(surface)){key=default;return false;}
             key=next;
-            owner.Region=Shape(owner.Size,radius,moving);
+            owner.Region=Shape(owner.Size,radius);
             if(!DrawAt(new(owner.Left-pad,owner.Top-pad),surface.Size,(byte)Math.Round(255*owner.Opacity))){key=default;return false;}
         }
         MoveWith(owner);

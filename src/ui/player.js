@@ -1,12 +1,49 @@
 let clip,video,editing=false,exporting=false,full=false,lo=0,hi=0,crop,aspect=0,idleTimer,backPage,backScroll;
+let libraryView=null,leavingPlayer=false;
+function leavePlayer(){
+ if(!video||leavingPlayer||exporting)return;
+ if(editing)return confirmBox('Close Editor?','Your selection and crop will be lost.','Continue',()=>leavePlayerNow());
+ leavePlayerNow()
+}
+function leavePlayerNow(){
+ if(!video||leavingPlayer)return;
+ const root=document.documentElement;
+ const back=()=>go(backPage,null,true);
+ if(!motionTime('--page'))return back();
+ leavingPlayer=true;
+ transition?.skipTransition();root.classList.remove('clips-only');hideTip();closeChoices();dismiss();
+ suspendPlayer();hideNativeStrip();
+ // Resizing the host during a full-screen export aborts a view transition.
+ // End the visual transition before asking Windows to restore the bounds.
+ if(full||!document.startViewTransition){
+  const exit=$('#work').animate([{opacity:1},{opacity:0}],{duration:motionTime('--open'),easing:'ease-in'});
+  const finish=()=>{leavingPlayer=false;if(page==='watch')back()};
+  exit.finished.then(finish,finish);return
+ }
+ root.classList.add('leaving-player');
+ const current=transition=document.startViewTransition(back);
+ current.ready.catch(()=>{});
+ current.finished.finally(()=>{
+  if(transition===current)transition=null;
+  root.classList.remove('leaving-player');leavingPlayer=false
+ })
+}
 function player(c,edit){
- backPage=page;backScroll=($('#results')||$('main')).scrollTop;page='watch';clip=c;editing=false;nav();
+ if(!c||leavingPlayer||video)return;
+ hideTip();
+ if(page==='library'){
+  const node=$('#view');
+  libraryView={node,clips,stars,onlyStar,game,search,sort,scroll:node.querySelector('#results').scrollTop};
+  const next=document.createElement('div');next.id='view';node.replaceWith(next)
+ }
+ observer.disconnect();backPage=page;backScroll=libraryView?.scroll??$('main').scrollTop;page='watch';clip=c;editing=false;nav();
  closeChoices();
  const title='<div class="grow film-title"><h2 class="trim" data-tip="'+esc(gameTitle(c.game))+'">'+esc(gameName(c.game))+'</h2><small class="trim" id="res"></small></div>';
  const speed=choice('',1,[.25,.5,.75,1,1.25,1.5,1.75,2].map(n=>[n,n+'×']),'Playback speed','rate');
  const ratio=choice('',0,[[0,'Free'],[16/9,'16:9'],[4/3,'4:3'],[9/16,'9:16'],[1,'1:1']],'Aspect ratio','ratio');
  const seconds=(id,label,min)=>'<label>'+label+'<span class="seconds"><input id="'+id+'" type="number" step=".01" min="'+min+'" aria-label="'+label+' in seconds"><span>s</span></span></label>';
- const cropMarks=['nw','ne','sw','se'].map(side=>'<i data-side="'+side+'"><svg aria-hidden="true" viewBox="0 0 22 22"><path d="M1 16V11A10 10 0 0 1 11 1H16"/></svg></i>').join('');
+ const cropMarks=['nw','ne','sw','se'].map(side=>'<i data-side="'+side+'"><svg aria-hidden="true" viewBox="0 0 22 22"><path d="M1 16V11A10 10 0 0 1 11 1H16"/></svg></i>').join('')+
+  ['n','e','s','w'].map(side=>'<i class="edge-grip" data-side="'+side+'"></i>').join('');
  $('#view').classList.remove('library-view');
  $('#view').innerHTML=
   '<div class="movie-head split">'+title+'<div class="bar" id="movieActions"></div></div>'+
@@ -24,7 +61,7 @@ function player(c,edit){
  v.onloadedmetadata=()=>{
   if(video!==v)return;
   $('.viewport').style.setProperty('--aspect',v.videoWidth/v.videoHeight);
-  $('#playerError').hidden=true;$('#total').textContent=time(v.duration);$('#seek').max=v.duration;fillTrack('#seek');
+  $('#playerError').hidden=true;$('#total').textContent=time(Math.round(v.duration));$('#seek').max=v.duration;fillTrack('#seek');
   resolution();
   movieActions();if(edit)editMode(true);
  };
@@ -32,7 +69,21 @@ function player(c,edit){
  v.ontimeupdate=()=>{if(video===v&&v.paused&&!scrub)position()};
  // Consume a requested time once. Playback advancing after a completed seek
  // must never cause a second seek to the same point while the thumb is held.
- let queuedSeek=false;
+ const seek=$('#seek');
+ let queuedSeek=false,resumeSeek=false,heldKey=false;
+ // A drag previews silent frames. Preserve the user's actual mute and
+ // volume settings, and let the media element resume after the final seek.
+ function finishSeek(resume){
+  heldKey=false;
+  if(video!==v||seekTarget===null)return;
+  const target=seekTarget;
+  seekTarget=null;queuedSeek=false;
+  const restart=resume&&resumeSeek&&video===v&&target<v.duration;
+  resumeSeek=false;
+  if(Math.abs(v.currentTime-target)>.001)v.currentTime=target;
+  if(restart)v.play().catch(()=>{})
+ }
+ v.cancelSeek=()=>finishSeek(false);
  function seekOnce(){
   if(!queuedSeek||seekTarget===null||v.seeking)return;
   queuedSeek=false;
@@ -44,22 +95,24 @@ function player(c,edit){
   else seekOnce()
  };
  v.onpause=v.onplay=()=>{if(v===video){$('[data-do=play]').innerHTML=icon(v.paused?'play':'pause',true);showControls();tickPlayback(v)}};
- v.onclick=play;$('.stage').ondblclick=e=>{if(!e.target.matches('i')&&!exporting)send('full')};
+ v.onclick=play;$('.stage').ondblclick=e=>{if(!e.target.closest('#crop')&&!exporting)send('full')};
  $('#volume').oninput=e=>{
   if(v.volume>0)audibleVolume=v.volume;
   v.volume=+e.target.value;v.muted=false;fillTrack('#volume')
  };
- $('#seek').oninput=e=>{
-  if(!v.readyState)return;
+ seek.oninput=e=>{
+  if(!v.readyState||video!==v)return;
+  if(seekTarget===null){resumeSeek=!v.paused;v.pause()}
   seekTarget=+e.target.value;
   position(seekTarget);
   queuedSeek=true;seekOnce()
  };
- const seek=$('#seek');
- seek.onchange=seek.onpointercancel=seek.onblur=()=>{
-  if(seekTarget!==null&&Math.abs(v.currentTime-seekTarget)>.001)v.currentTime=seekTarget;
-  queuedSeek=false;seekTarget=null
+ seek.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))heldKey=true
  };
+ seek.onchange=()=>{if(!heldKey)finishSeek(true)};
+ seek.onkeyup=()=>{if(heldKey)finishSeek(true)};
+ seek.onpointerup=seek.onpointercancel=seek.onlostpointercapture=seek.onblur=()=>finishSeek(true);
  $('#rate').onchange=e=>v.playbackRate=+e.target.value;
  $('#ratio').onchange=e=>setAspect(+e.target.value);
  for(const id of ['from','to'])$('#'+id).onchange=e=>trim(id==='from',e.target.valueAsNumber);
@@ -70,50 +123,65 @@ function player(c,edit){
  v.src=c.url;
  if(!edit)v.play().catch(()=>{});
 }
-// Use the same compositor-backed surface for every frame, including seeks.
-// Only an explicit secondary-button hold changes the presentation size.
+// A 1080p frame in the 800px player spans >2 source pixels per axis.
+// Average exact pairs first; leave the fractional scale to the compositor.
+// No edge enhancement, readback or filter changes during pause or scrub.
+function previewLevels(v){
+ let layers=[],callback=0,disabled=false;
+ function reset(){
+  if(callback)v.cancelVideoFrameCallback(callback);
+  callback=0;
+  for(const ctx of layers){ctx.canvas.remove();ctx.canvas.width=0}
+  layers=[];v.classList.remove('sampled')
+ }
+ function draw(){
+  if(video!==v||v.readyState<2||!layers.length)return;
+  try{
+   let src=v;
+   for(const ctx of layers){
+    ctx.drawImage(src,0,0,ctx.canvas.width,ctx.canvas.height);
+    src=ctx.canvas
+   }
+   src.hidden=false
+  }catch{disabled=true;reset()}
+ }
+ function next(){
+  callback=0;draw();
+  if(layers.length&&video===v)callback=v.requestVideoFrameCallback(next)
+ }
+ function fit(width,height){
+  if(disabled||!v.requestVideoFrameCallback)return;
+  const sizes=[];
+  let w=v.videoWidth,h=v.videoHeight;
+  // At 125% DPI, a 1080p window is 980px wide and the editor is 882px.
+  // Allow the small rounding margin to keep the same 960px layer in both.
+  while(w>=1.95*width&&h>=1.95*height&&sizes.length<3&&width>=2&&height>=2){
+   w=Math.ceil(w/2);h=Math.ceil(h/2);sizes.push([w,h])
+  }
+  if(sizes.length===layers.length&&sizes.every(([x,y],i)=>layers[i].canvas.width===x&&layers[i].canvas.height===y))return;
+  reset();
+  if(!sizes.length)return;
+  for(const [x,y] of sizes){
+   const canvas=document.createElement('canvas');
+   canvas.width=x;canvas.height=y;
+   const ctx=canvas.getContext('2d',{alpha:false});
+   if(!ctx){disabled=true;reset();return}
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='low'; // bilinear at 2x2 centres
+   canvas.addEventListener('contextlost',()=>{if(layers.includes(ctx)){disabled=true;reset()}});
+   layers.push(ctx)
+  }
+  const last=layers.at(-1).canvas;
+  last.hidden=true;last.className='preview';last.setAttribute('aria-hidden','true');
+  v.after(last);v.classList.add('sampled');next()
+ }
+ v.addEventListener('loadeddata',draw);v.addEventListener('seeked',draw);
+ return {fit,dispose(){
+  reset();v.removeEventListener('loadeddata',draw);v.removeEventListener('seeked',draw)
+ }}
+}
 let releasePreview;
 function previewSurface(v){
- const stage=$('.stage'),viewport=$('.viewport');
- // Sample on a grid aligned to the destination. The final passes are
- // exact 2:1 box averages, so small glyphs don't lose different rows as
- // their position changes. Retain the fullscreen presentation path.
- const layers=[];
- let paired=null;
- let frame=0,failed=false;
- function resetLayers(){
-  if(frame)v.cancelVideoFrameCallback(frame);
-  frame=0;
-  for(const ctx of layers){ctx.canvas.remove();ctx.canvas.width=0}
-  layers.length=0;paired=null
- }
- function paint(){
-  if(video!==v||!layers.length||v.readyState<2)return;
-  let source=v;
-  try{
-   for(const ctx of layers){
-    const target=ctx.canvas;
-    if(ctx===paired){
-     // Average opposite half-source-pixel offsets before the final box pass.
-     // This cancels alternating 1 px lines without a CPU readback.
-     const {width:w,height:h}=target;
-     const dx=.5*w/(source===v?v.videoWidth:source.width);
-     const dy=.5*h/(source===v?v.videoHeight:source.height);
-     ctx.drawImage(source,-dx,-dy,w,h);
-     ctx.globalAlpha=.5;
-     ctx.drawImage(source,dx,dy,w,h);
-     ctx.globalAlpha=1
-    }else ctx.drawImage(source,0,0,target.width,target.height);
-    source=target
-   }
-   source.hidden=false
-  }catch{failed=true;resetLayers()}
- }
- function nextFrame(){
-  frame=0;
-  paint();
-  if(video===v&&layers.length)frame=v.requestVideoFrameCallback(nextFrame)
- }
+ const stage=$('.stage'),viewport=$('.viewport'),levels=previewLevels(v);
  function fit(){
   if(video!==v||!v.videoWidth)return;
   const rect=viewport.getBoundingClientRect(),dpr=devicePixelRatio;
@@ -123,47 +191,16 @@ function previewSurface(v){
   // Snap the origin as well as both dimensions to physical pixels.
   const align=(start,size,n)=>(Math.round((start+size/2)*dpr-n/2)/dpr-start)+'px';
   Object.assign(stage.style,{placeSelf:'start',left:align(rect.left,rect.width,w),top:align(rect.top,rect.height,h),width:w/dpr+'px',height:h/dpr+'px'});
-  const last=layers.at(-1)?.canvas;
-  const reduced=full?factor<.5:factor<.8;
-  if(reduced&&last&&last.width===w&&last.height===h&&last.dataset.mode===(full?'full':'window'))return;
-  resetLayers();
-  if(failed||!reduced||!v.requestVideoFrameCallback)return;
-  const sizes=[];
-  let width=v.videoWidth,height=v.videoHeight;
-  if(full){
-   do{
-    width=Math.max(w,Math.ceil(width/2));height=Math.max(h,Math.ceil(height/2));
-    sizes.push([width,height])
-   }while(width>w||height>h)
-  }else{
-   // Bound intermediate surfaces even for 4K sources and tiny windows.
-   while(width>4*w){
-    width=Math.ceil(width/2);height=Math.ceil(height/2);
-    sizes.push([width,height])
-   }
-   if(width!==2*w||height!==2*h)sizes.push([2*w,2*h]);
-   sizes.push([w,h])
-  }
-  for(const [x,y] of sizes){
-   const layer=document.createElement('canvas');
-   layer.width=x;layer.height=y;
-   const ctx=layer.getContext('2d',{alpha:false});
-   if(!ctx){resetLayers();failed=true;return}
-   // Bilinear sampling at the center of each 2x2 block gives equal weights.
-   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=full?'high':'low';
-   if(!full&&x===2*w&&width>2*w)paired=ctx;
-   layers.push(ctx)
-  }
-  const output=layers.at(-1).canvas;
-  output.dataset.mode=full?'full':'window';
-  output.hidden=true;output.className='downsample';output.setAttribute('aria-hidden','true');
-  output.addEventListener('contextlost',()=>{if(output.isConnected){failed=true;resetLayers()}});
-  v.after(output);
-  nextFrame()
+  levels.fit(w,h);
  }
- v.addEventListener('loadeddata',paint);
- v.addEventListener('seeked',paint);
- const observer=new ResizeObserver(fit);
+ // Layout changes during fullscreen and edit transitions can trigger a
+ // second resize in the same frame. Coalesce before writing stage bounds.
+ let fitFrame=0;
+ const observer=new ResizeObserver(()=>{
+  cancelAnimationFrame(fitFrame);
+  if($('.deck')?.swapMotion?.playState==='running'){fit();return}
+  fitFrame=requestAnimationFrame(fit)
+ });
  observer.observe(viewport);
  v.addEventListener('loadedmetadata',fit);
  v.fitStage=fit;
@@ -186,7 +223,7 @@ function previewSurface(v){
  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=normal;
  stage.oncontextmenu=e=>e.preventDefault();
  window.addEventListener('blur',normal);window.addEventListener('resize',normal);
- releasePreview=()=>{normal();resetLayers();observer.disconnect();v.removeEventListener('loadeddata',paint);v.removeEventListener('seeked',paint);v.removeEventListener('loadedmetadata',fit);window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
+ releasePreview=()=>{normal();levels.dispose();cancelAnimationFrame(fitFrame);observer.disconnect();v.removeEventListener('loadedmetadata',fit);window.removeEventListener('blur',normal);window.removeEventListener('resize',normal)}
 }
 function movieActions(){
  if(!clip)return;
@@ -240,7 +277,7 @@ function resolution(){
  $('#res').textContent=dims.width+' × '+dims.height+(editing?'':'  ·  '+size(clip.bytes))
 }
 function position(at=seekTarget??selectedAt??video.currentTime){
- const label=time(at,editing);
+ const label=time(!editing&&at>=video.duration?Math.round(at):at,editing);
  if($('#elapsed').textContent!==label)$('#elapsed').textContent=label;
  if(editing){
   const marker=$('#head');
@@ -251,7 +288,7 @@ function position(at=seekTarget??selectedAt??video.currentTime){
  else{if(seekTarget===null)$('#seek').value=at;fillTrack('#seek')}
 }
 function play(){
- if(!video||video.error||exporting||scrub)return;
+ if(!video||video.error||exporting||scrub||seekTarget!==null)return;
  if(video.paused){
   if(!editing)selectedAt=null;
   if(editing){
@@ -261,8 +298,17 @@ function play(){
    selectedAt=null;
    if(Math.abs(video.currentTime-start)>.0001)video.currentTime=start
   }
-  video.play().catch(()=>toast('Video unavailable.',true))
+  const current=video;
+  current.play().catch(error=>{
+   if(current===video&&error.name!=='AbortError')toast('Video unavailable.',true)
+  })
  }else video.pause()
+}
+function suspendPlayer(){
+ if(!video)return;
+ video.cancelSeek();
+ if(scrub)scrub.resume=false;
+ video.pause()
 }
 function closePlayer(){
  hideNativeStrip();stripReady=false;
@@ -271,16 +317,41 @@ function closePlayer(){
  if(video){const old=video;video=null;old.pause();old.removeAttribute('src');old.load()}
  clip=null;editing=false;clearTimeout(idleTimer);document.body.classList.remove('idle','full','watching')
 }
+function controlHeight(){
+ const deck=$('.deck'),height=deck.getBoundingClientRect().height;
+ deck.swapMotion?.cancel();
+ return height
+}
+function revealControls(before){
+ const duration=motionTime('--open');
+ if(!duration)return;
+ const deck=$('.deck'),height=deck.getBoundingClientRect().height;
+ // Change the available viewport, never stretch a screenshot of the video.
+ // The DOM timeline tracks the deck until its sibling HWND can sit still.
+ const keyframes=full?[{opacity:0},{opacity:1}]:
+  [{height:before+'px',opacity:.25,overflow:'clip'},{height:height+'px',opacity:1,overflow:'clip'}];
+ const motion=deck.swapMotion=deck.animate(keyframes,{duration,easing:'cubic-bezier(.22,.62,.25,1)'});
+ video?.fitStage?.();
+ motion.onfinish=()=>{
+  if(deck.isConnected&&deck.swapMotion===motion){video?.fitStage?.();scheduleStrip()}
+ };
+ for(const node of $$('#movieActions,#crop:not([hidden])')){
+  node.swapMotion?.cancel();
+  node.swapMotion=node.animate([{opacity:0},{opacity:1}],{duration,easing:'ease-out'})
+ }
+}
 function editMode(on){
+ if(!video||leavingPlayer||exporting)return;
  hideNativeStrip();stripReady=false;
  if(on&&(!video.duration||video.duration<.15))return;
- stopScrub();playAnchor=selectedAt=seekTarget=null;video.pause();editing=on;$('#edit').hidden=$('#crop').hidden=!editing;
+ const before=controlHeight();
+ video.cancelSeek();stopScrub();playAnchor=selectedAt=seekTarget=null;video.pause();editing=on;$('#edit').hidden=$('#crop').hidden=!editing;
  $('.deck').classList.toggle('cutting',on);
  $('.ratio').hidden=!on;
  $('#seek').hidden=on;showControls();refreshFull();
- $('#total').textContent=time(video.duration,on);
+ $('#total').textContent=time(on?video.duration:Math.round(video.duration),on);
  if(on){resetEdit();buildStrip()}else{resolution()}
- movieActions();position()
+ movieActions();position();revealControls(before)
 }
 // Windows owns the active timeline. Keep a DOM fallback for loading, popups
 // and unavailable native surfaces, with the same selection and time model.
@@ -307,7 +378,7 @@ function scheduleStrip(){
  if(stripJob)return;
  stripJob=requestAnimationFrame(()=>{
   stripJob=0;
-  if(!editing||exporting||!video?.duration||!stripReady||$('dialog[open],#choices:not([hidden]),#pop:not([hidden])')){hideNativeStrip();return}
+  if(leavingPlayer||!editing||exporting||!video?.duration||!stripReady||$('.deck').swapMotion?.playState==='running'||$('dialog[open],#choices:not([hidden]),#pop:not([hidden])')){hideNativeStrip();return}
   const area=$('.frames').getBoundingClientRect(),scale=devicePixelRatio,css=getComputedStyle(document.documentElement);
   const x=Math.round(area.left*scale),y=Math.round(area.top*scale),width=Math.round(area.right*scale)-x,height=Math.round(area.bottom*scale)-y;
   const [surface,accent,hot,ink,track]=['--surface','--accent','--accent-hover','--ink','--track'].map(k=>css.getPropertyValue(k).trim());
@@ -333,7 +404,7 @@ function nativeDrag(d){
   const bar=$('.track');
   scrub={native:true,id,bar,original:selectedAt??v.currentTime,resume:!v.paused,selected:!$('#head').hidden,frame:0,timer:0,pending:null};
   cancelAnimationFrame(playbackFrame);
-  if(id)v.pause();
+  v.pause();
   bar.dataset.drag=d.id
  }
  const state=scrub;
@@ -362,10 +433,7 @@ function finishTrack(state,v,target){
  if(Math.abs(v.currentTime-at)>.0001)v.currentTime=at;
  if(id)$('#head').hidden=!selected||at<=lo||at>=hi;
  position(at);showControls();
- if(resume&&at<hi){
-  if(v.paused)play();
-  else{selectedAt=null;tickPlayback(v)}
- }else if(!v.paused)v.pause()
+ if(resume&&at<hi)play()
 }
 function buildStrip(){stripReady=true;scheduleStrip()}
 function resetEdit(){playAnchor=selectedAt=null;lo=0;hi=video.duration;$('#ratio').value=0;syncChoice($('#ratio'));setAspect(0);rangeUI()}
@@ -462,7 +530,7 @@ function trackDrag(e){
  const fixed=(id==='a'?hi:lo)*unit;
  if(id)head.hidden=true;
  const raw=window.isSecureContext&&'onpointerrawupdate' in window;
- if(resume&&id)v.pause();
+ v.pause();
  bar.setPointerCapture(e.pointerId);
  bar.dataset.drag=id||'seek';
  function render(px){
@@ -519,6 +587,22 @@ function layoutCrop(){
 function adjust(b,side,dx,dy){
  const W=video.videoWidth,H=video.videoHeight;
  if(!side)crop={...b,x:clamp(b.x+dx,0,W-b.width),y:clamp(b.y+dy,0,H-b.height)};
+ else if(side.length===1){
+  // Move only the selected edge. In locked mode preserve the centre
+  // on the other axis, with the opposite edge fixed in source pixels.
+  const horizontal=side==='w'||side==='e',reverse=side==='w'||side==='n';
+  const origin=horizontal?b.x:b.y,length=horizontal?b.width:b.height;
+  const fixed=reverse?origin+length:origin;
+  const center=horizontal?b.y+b.height/2:b.x+b.width/2;
+  const ratio=aspect?(horizontal?aspect:1/aspect):0;
+  let max=reverse?fixed:(horizontal?W:H)-fixed;
+  if(ratio)max=Math.min(max,2*Math.min(center,(horizontal?H:W)-center)*ratio);
+  const min=Math.max(16,Math.ceil(40/scaleVideo()))*Math.max(1,ratio);
+  const size=clamp(length+(reverse?-1:1)*(horizontal?dx:dy),Math.min(min,max),max);
+  const start=reverse?fixed-size:fixed;
+  if(horizontal)crop={x:start,width:size,y:ratio?center-size/ratio/2:b.y,height:ratio?size/ratio:b.height};
+  else crop={y:start,height:size,x:ratio?center-size/ratio/2:b.x,width:ratio?size/ratio:b.width}
+ }
  else{
   const west=side.includes('w'),north=side.includes('n'),x=b.x+(west?b.width:0),y=b.y+(north?b.height:0);
   let mx=west?x:W-x,my=north?y:H-y;
@@ -534,9 +618,10 @@ function adjust(b,side,dx,dy){
  layoutCrop()
 }
 function cropDrag(e){
- if(e.button!==0)return;
+ if(e.button!==0||!e.isPrimary||!editing||exporting)return;
  const box=$('#crop'),s=scaleVideo(),b={...crop};box.setPointerCapture(e.pointerId);box.classList.add('moving');
- box.onpointermove=p=>adjust(b,e.target.dataset.side,(p.clientX-e.clientX)/s,(p.clientY-e.clientY)/s);
+ const side=e.target.dataset.side;
+ box.onpointermove=p=>{if(p.pointerId===e.pointerId)adjust(b,side,(p.clientX-e.clientX)/s,(p.clientY-e.clientY)/s)};
  box.onlostpointercapture=()=>{box.onpointermove=null;box.classList.remove('moving')}
 }
 function moveCrop(e){
@@ -544,14 +629,16 @@ function moveCrop(e){
  e.preventDefault();e.stopPropagation();adjust(crop,e.shiftKey?'se':'',...vec)
 }
 function progress(val){
- if(!clip)return;exporting=val!==null;showControls();
+ if(!clip||leavingPlayer)return;const changed=exporting!==(val!==null);exporting=val!==null;showControls();
+ if(!changed){$('#pct').textContent=Math.round(val)+'%';$('progress').value=val;return}
+ const before=controlHeight();
  if(exporting){hideNativeStrip()}
  $('.ratio').hidden=exporting||!editing;
  $('.playerbar').hidden=exporting;$('#task').hidden=!exporting;$('#edit').hidden=exporting||!editing;
  $('#crop').hidden=exporting||!editing;video?.fitStage?.();
  if(!exporting&&editing)buildStrip();
  $('#pct').textContent=Math.round(val)+'%';$('progress').value=val;
- $('[data-do=return]').disabled=exporting;movieActions();layoutCrop();
+ $('[data-do=return]').disabled=exporting;movieActions();layoutCrop();revealControls(before);
 }
 function refreshStrip(){
  if(!video||!editing||exporting)return;
@@ -593,8 +680,9 @@ window.addEventListener('resize',()=>{
 });
 function playerKey(e){
  if(!video||exporting)return;
- if(e.key==='Escape'){if(full)send('exitFull');else if(editing)editMode(false);else go(backPage);return}
+ if(e.key==='Escape'){if(full)send('exitFull');else if(editing)editMode(false);else leavePlayer();return}
  if(e.ctrlKey||e.altKey||e.metaKey||scrub)return;
+ if(e.target.id==='seek'&&e.code==='Space'){e.preventDefault();play();return}
  if(e.target.matches('input,select')||e.target.matches('button')&&e.code==='Space')return;
  switch(e.code){
   case 'Space':case 'KeyK':play();break;

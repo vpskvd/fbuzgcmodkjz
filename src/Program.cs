@@ -28,7 +28,7 @@ internal static class Program
         try{
             Directory.CreateDirectory(Store.Home);
             Store.ImportPrevious(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Loopmark"));
-            using var app=new Shell(background);
+            using var app=new Shell(background,background&&StartupManager.IsEnabled());
             var listener=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>app.Dispatch(app.Raise),null,-1,false);
             Application.Run(app);
             listener.Unregister(null);
@@ -84,7 +84,9 @@ internal sealed partial class Shell:Form
     }
     readonly TrimStrip trimStrip=new();
     bool inMove;
-    public Shell(bool background){
+    bool startReplayOnReady;
+    public Shell(bool background,bool startReplay=false){
+        startReplayOnReady=background&&startReplay;
         Text="Retracement";Icon=normal; BackColor=web.DefaultBackgroundColor;
         FormBorderStyle=FormBorderStyle.None;
         Opacity=0;
@@ -158,14 +160,14 @@ internal sealed partial class Shell:Form
         borderResult=ApplyChrome(Handle,true);
         RefreshEdge();
     }
-    void RefreshEdge(bool beginDrag=false){
+    void RefreshEdge(){
         if(quitting||!IsHandleCreated||DesignMode)return;
-        if(inMove&&!beginDrag)return;
+        if(inMove)return;
         if(expanded){Region=null;edge?.ResetEdge();return;}
         if(!Visible||WindowState==FormWindowState.Minimized||Width<100||Height<100){edge?.Hide();return;}
         int radius=Math.Clamp((int)Math.Round(16d*Width/MenuWidth),4,Math.Min(Width,Height)/3);
         edge??=new WindowEdge();
-        if(!edge.Fit(this,radius,frameLeft,frameRight,beginDrag)){
+        if(!edge.Fit(this,radius,frameLeft,frameRight)){
             edge.ResetEdge();Region=null;ApplyChrome(Handle,false);
         }
     }
@@ -278,7 +280,7 @@ internal sealed partial class Shell:Form
     protected override void WndProc(ref Message m){
         if(m.Msg==0x231&&!expanded&&edge?.Visible==true){
             inMove=true;
-            if(SystemInformation.DragFullWindows)RefreshEdge(true);
+            // Keep the same antialiased edge and region for the entire drag.
         }
         // WM_MOVING supplies a proposed screen rectangle before the shell moves us.
         if(m.Msg==0x216&&m.LParam!=IntPtr.Zero&&inMove&&edge?.Visible==true&&SystemInformation.DragFullWindows){

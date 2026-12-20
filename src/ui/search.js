@@ -32,6 +32,7 @@ function catalog(){
   ['Audio Source',draft.recordSystemAudio&&hw.perApp?'[data-do^="set:systemAudioMode:"]':'recordSystemAudio','select apps program process'],
   ['Microphone','recordMicrophone','mic input voice record'],
   ['Microphone Device',draft.recordMicrophone?'microphone':'recordMicrophone','mic default voice input'],
+  ['Noise Suppression',draft.recordMicrophone?'micSuppression':'recordMicrophone','noise reduction denoise rnnoise mic voice filter шумоподавление'],
   ['Available Devices','[data-do=hardware]','refresh microphone']
  ]);
  section('Application','section:app','controls','settings general preferences',[

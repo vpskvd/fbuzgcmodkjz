@@ -1,5 +1,10 @@
 /* Clip workspace. A fixed header and one control surface leave the stage flexible. */
-body.watching #view{height:100%;display:flex;flex-direction:column;padding:var(--m) var(--gutter) var(--gutter);gap:var(--m)}
+body.watching{display:block;--sidebar:0px}
+body.watching #rail{display:none}
+body.watching main{overflow:hidden}
+body.watching #work{border-radius:0;box-shadow:none}
+body.watching #view{height:100%;display:flex;flex-direction:column;padding:var(--s);gap:var(--s)}
+body.watching:not(.full) :is(.movie-head,.deck){margin-inline:var(--s)}
 .movie-head{min-height:var(--button);flex:none}
 .film-title{display:flex;align-items:baseline;gap:var(--m);line-height:18px}
 .film-title h2{font-size:var(--lead);letter-spacing:var(--reading);min-width:0}
@@ -10,11 +15,12 @@ body.watching #view{height:100%;display:flex;flex-direction:column;padding:var(-
 .movie-head .save-copy{background:var(--lift);border-color:var(--stroke)}
 .movie-head .save-copy svg{color:var(--accent)}
 .movie-head .save-copy:hover{background:var(--hover)}
-.viewport{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
+.viewport{flex:1;min-height:0;overflow:clip;display:grid;place-items:center;container-type:size}
 .stage{position:relative;display:grid;place-items:center;width:min(100cqw,100cqh * var(--aspect,1.777778));height:min(100cqh,100cqw / var(--aspect,1.777778));background:var(--base);border-radius:var(--media-radius);overflow:hidden}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:pointer;image-rendering:auto}
-.stage .downsample{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.stage.inspect .downsample{display:none}
+.stage .preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.stage:not(.inspect) video.sampled{opacity:0}
+.stage.inspect .preview{visibility:hidden}
 .stage.inspect video{z-index:4}
 .stage.inspect::after{content:'1:1';position:absolute;bottom:var(--m);right:var(--m);background:var(--surface);color:var(--text);border-radius:var(--r);padding:3px var(--s);z-index:5;pointer-events:none}
 .stage.inspect{cursor:crosshair}
@@ -32,6 +38,16 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:po
 #crop i:nth-child(3){left:0;bottom:0;rotate:-90deg}
 #crop i:nth-child(4){right:0;bottom:0;rotate:180deg}
 #crop i:hover{color:var(--accent-hover)}
+#crop .edge-grip{display:grid;place-items:center}
+#crop .edge-grip::before{content:'';border-radius:8px;background:currentColor;pointer-events:none}
+#crop :is([data-side=n],[data-side=s]){left:50%;translate:-50% 0;width:min(42px,40cqw);height:min(14px,24cqh);cursor:ns-resize}
+#crop :is([data-side=e],[data-side=w]){top:50%;translate:0 -50%;width:min(14px,24cqw);height:min(42px,40cqh);cursor:ew-resize}
+#crop :is([data-side=n],[data-side=s])::before{height:3px;width:min(26px,100%)}
+#crop :is([data-side=e],[data-side=w])::before{width:3px;height:min(26px,100%)}
+#crop [data-side=n]{top:0;align-items:start}
+#crop [data-side=s]{bottom:0;align-items:end}
+#crop [data-side=e]{right:0;justify-items:end}
+#crop [data-side=w]{left:0;justify-items:start}
 
 .deck{transition:opacity 140ms ease;flex:none;padding:var(--s) var(--inset)}
 .playerbar{display:flex;align-items:center;gap:var(--m);min-height:var(--button)}

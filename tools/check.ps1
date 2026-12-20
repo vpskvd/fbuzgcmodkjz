@@ -1,4 +1,4 @@
-param([switch]$Small,[switch]$WithSession,[switch]$Fixture)
+param([switch]$Small,[switch]$WithSession,[switch]$Fixture,[switch]$Long,[switch]$SignIn)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
@@ -18,13 +18,15 @@ function Invoke-RetracementCheck([string]$Folder,[string]$Flags,[string]$Result)
     if($process.ExitCode -ne 0 -or !(Select-String -LiteralPath "$Folder\report.txt" -Pattern "^$Result$" -Quiet)){throw "Failed test in $Folder"}
 }
 Write-Host "Visible WGC test of the synthetic pattern only. Output: $lab"
-Invoke-RetracementCheck "$lab\media" '' 'DONE'
+$mediaFlag=if($Long){'--long'}else{''}
+Invoke-RetracementCheck "$lab\media" $mediaFlag 'DONE'
 $sizeFlag=if($Small){'--small'}else{''}
 Invoke-RetracementCheck "$lab\media" "--ui $sizeFlag" 'UI DONE'
-if($WithSession){
+if($WithSession -or $SignIn){
     Copy-Item "$out\Retracement.exe" "$out\RetracementPattern.exe"
     Write-Host 'Capturing only RetracementPattern.exe and its synthetic audio track.'
     $sessionFlags=if($Fixture){'--session --fixture'}else{'--session'}
+    if($SignIn){$sessionFlags+=" --signin"}
     Invoke-RetracementCheck "$lab\session" $sessionFlags 'SESSION DONE'
     Invoke-RetracementCheck "$lab\session" '--offline' 'OFFLINE DONE'
 }

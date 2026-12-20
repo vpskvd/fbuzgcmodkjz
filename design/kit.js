@@ -23,10 +23,26 @@ function time(s,prec=false){s=Math.max(0,Number(s)||0);if(prec)s=Math.round(s*10
 function size(b){if(b<0)return '—';const n=b>=1073741824?3:b>=1048576?2:1;return (b/1024**n).toLocaleString('en-US',{maximumFractionDigits:1})+' '+['','KB','MB','GB'][n]}
 const send=(op,data={})=>chrome.webview.postMessage({op,...data});
 let answer,toastTimer;
+function closeConfirmation(accept){
+ const d=$('dialog');
+ if(!d.open||d.hasAttribute('data-update')||d.classList.contains('closing'))return;
+ const callback=accept?answer:null;answer=null;
+ const finish=()=>{
+  if(!d.open||d.hasAttribute('data-update'))return;
+  d.close();d.oncancel=null;d.classList.remove('closing');callback?.()
+ };
+ if(!motionTime('--close'))return finish();
+ d.classList.add('closing');
+ const exit=d.getAnimations().find(a=>a.animationName==='modal-out');
+ if(exit)exit.finished.then(finish,finish);else finish()
+}
 function confirmBox(title,body,ok,action,danger=false){
  let d=$('dialog');if(d.open)return;
  transition?.skipTransition();hideTip();
- d.innerHTML='<h2 id="modalTitle">'+esc(title)+'</h2><div>'+body+'</div><footer>'+btn('dismiss','Cancel','','bare','','autofocus')+btn('accept',ok,'',danger?'danger':'main')+'</footer>';answer=action;d.showModal();
+ d.innerHTML='<h2 id="modalTitle">'+esc(title)+'</h2><div>'+body+'</div><footer>'+btn('dismiss','Cancel','','bare','','autofocus')+btn('accept',ok,'',danger?'danger':'main')+'</footer>';answer=action;
+ d.classList.remove('closing');
+ d.oncancel=e=>{e.preventDefault();closeConfirmation(false)};
+ d.showModal();
 }
 function noticeTitle(error,saved){return error?'Retracement · Attention':saved?'Library':'Retracement'}
 function toast(text,error=false,saved=false){

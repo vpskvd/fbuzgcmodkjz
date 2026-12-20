@@ -66,9 +66,9 @@ function statusLabel(){
 const line=(name,action,help='')=>'<div class="control" '+(help?'data-help="'+esc(help)+'"':'')+'><span>'+esc(name)+'</span>'+action+'</div>';
 const info=(id,v='—')=>'<span class="info trim" id="'+id+'">'+esc(v)+'</span>';
 const box=(title,html)=>'<section><h2>'+title+'</h2><div class="surface">'+html+'</div></section>';
-function slide(k,s,min,max,label){
+function slide(k,s,min,max,label,unit=''){
  const val=s[k],pct=(val-min)/(max-min)*100;
- return '<div class="slide"><input type="range" min="'+min+'" max="'+max+'" value="'+val+'" aria-label="'+label+'" data-slide="'+k+'" style="--fill:'+pct+'%"><input type="number" min="'+min+'" max="'+max+'" value="'+val+'" data-key="'+k+'" aria-label="'+label+'"></div>'
+ return '<div class="slide"><input type="range" min="'+min+'" max="'+max+'" value="'+val+'" aria-label="'+label+'" data-slide="'+k+'" style="--fill:'+pct+'%"><input type="number" min="'+min+'" max="'+max+'" value="'+val+'" data-key="'+k+'" aria-label="'+label+'">'+(unit?'<span class="unit">'+esc(unit)+'</span>':'')+'</div>'
 }
 function home(){
  const s=draft,game=s.captureTarget==='SpecificWindows';
@@ -153,7 +153,7 @@ function update(){
  $('#memory').textContent=running?size(stats.bytes||0):'—';
  $('#drops').textContent=stats.active&&Number.isFinite(stats.frames)&&Number.isFinite(stats.dropped)?stats.dropped+' / '+(stats.frames+stats.dropped):'—';
  const arm=$('#arm');arm.checked=running;arm.disabled=!!busy;
- $('[data-do=save]').disabled=!running||sec<.2||!!busy;
+ $('[data-do=save]').disabled=!running||sec<.5||!!busy;
  const alert=$('#alert');
  let message=stats.micHr?'Microphone error. Check the device.':stats.audioHr?'Audio source unavailable.':state==='waiting for game'?'Open a supported game or add a rule in Games.':state==='paused'?'Game minimized. Audio and video paused.':state==='error'||state==='capture unavailable'?'No frames received. Check the source and restart capture.':'';
  if(!registered&&!dirty)message='Shortcut in use. Choose another in Application.';
@@ -165,12 +165,30 @@ function go(next,which,force=false){
  if(!force&&page==='watch'&&editing)return confirmBox('Close Editor?','Your selection and crop will be lost.','Close',()=>go(next,which,true));
  closeChoices();dismiss();
  const restore=page==='watch'&&backPage===next;
+ const saved=libraryView;libraryView=null;
  if(page==='watch')closePlayer();
  observer.disconnect();picking=false;
  if(!draft){beginPrefs(which||'video');theme(cfg)}
  if(next==='settings')tab=which||'app';
  pendingFavorite=null;page=next;nav();$('main').scrollTop=0;
- const view=$('#view');view.className='';
+ const view=$('#view');
+ if(restore&&saved&&next==='library'){
+  view.replaceWith(saved.node);
+  const unchanged=saved.clips===clips&&saved.stars===stars&&saved.onlyStar===onlyStar&&saved.game===game&&saved.search===search&&saved.sort===sort;
+  if(unchanged){
+   for(const tile of $$('[data-clip]')){
+    const data=details.get(tile.dataset.clip);
+    if(data&&!tile.querySelector('img'))onMeta(data);
+    else if(!data)observer.observe(tile)
+   }
+  }else{
+   $('.heading h1').textContent=onlyStar?'Favorites':'All Clips';
+   $('#search').value=search;$('#sort').value=sort;drawClips()
+  }
+  $('#results').scrollTop=backScroll;
+  return
+ }
+ view.className='';
  if(page!=='home')view.replaceChildren();
  if(page==='settings')paintPrefs();
  else if(page==='home')sources();
@@ -186,8 +204,8 @@ function run(el){
  const [op,v,val]=el.dataset.do.split(':'),r=el.getBoundingClientRect();
  dismiss();
  switch(op){
- case 'accept':$('dialog').close();answer?.();break;
- case 'dismiss':$('dialog').close();break;
+ case 'accept':closeConfirmation(true);break;
+ case 'dismiss':closeConfirmation(false);break;
  case 'dismissToast':$('#toast').hidden=true;break;
  case 'home':if(page!=='home')route(()=>go('home'));break;
  case 'library':case 'allClips':case 'favorites':{
@@ -259,7 +277,7 @@ function run(el){
    if(page==='watch'&&editing)return confirmBox('Close Editor?','Your selection and crop will be lost.','Continue',()=>{go('library',null,true);player(getClip(v),op==='edit')});if(page!=='library')go('library');player(getClip(v),op==='edit')
   }break;
  case 'delete':deleteClip(v);break;
- case 'return':route(()=>go(backPage));break;
+ case 'return':leavePlayer();break;
  case 'play':play();break;
  case 'mute':toggleMute();break;
  case 'beginEdit':editMode(true);break;
@@ -272,7 +290,7 @@ function run(el){
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-do]')||e.target.closest('.control')?.querySelector('button.jump');if(b&&!b.disabled)run(b)});
 document.addEventListener('keydown',e=>{
- if($('dialog').open)return;
+ if($('dialog').open||leavingPlayer)return;
  if(picking)return pickKey(e);
  if(e.altKey)return;
  if(!$('#pop').hidden&&!$('#pop').inert&&e.key==='Escape'){dismiss();return}
@@ -299,7 +317,13 @@ chrome.webview.addEventListener('message',e=>{
   hw=d;
   if(!$('.slide input:focus')&&!activeChoice)sources();
   if(page==='settings'&&tab==='audio'&&!activeChoice){
-   if($('#audioExe')){
+   if($('.slide input:focus')){
+    // Update device choices without interrupting an active strength adjustment.
+    const tpl=document.createElement('template');tpl.innerHTML=preferences();
+    for(const id of ['[data-key=microphone]','[data-do=hardware]']){
+     const row=$(id)?.closest('.setting');if(row)row.replaceWith(tpl.content.querySelector(id).closest('.setting'))
+    }
+   }else if($('#audioExe')){
     // Keep application selection, input focus and scroll intact on mic refresh.
     const voice=$('[data-key=recordMicrophone]').closest('section');
     const template=document.createElement('template');template.innerHTML=preferences();
@@ -335,9 +359,9 @@ chrome.webview.addEventListener('message',e=>{
   update();break;
  case 'deleted':if(page==='watch'&&clip?.id===d)go('library',null,true);break;
  case 'progress':progress(d);break;
- case 'exported':exporting=false;editing=false;search=game='';onlyStar=false;sort='new';go('library',null,true);break;
+ case 'exported':exporting=false;editing=false;search=game='';onlyStar=false;sort='new';backScroll=0;backPage='library';leavePlayerNow();break;
  case 'full':full=d;document.body.classList.toggle('full',d);closeChoices();refreshFull();showControls();requestAnimationFrame(()=>{layoutCrop();scheduleStrip()});break;
- case 'suspend':video?.pause();break;
+ case 'suspend':suspendPlayer();break;
  case 'navigate':go(d);break;
  case 'askStop':stopBox();break;
  case 'notice':

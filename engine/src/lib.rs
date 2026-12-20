@@ -2,6 +2,7 @@
 
 pub mod aac;
 pub mod audio;
+mod voice;
 pub mod capture;
 pub mod capture_dxgi;
 pub mod encoder;
@@ -97,6 +98,7 @@ pub struct SharedState {
     pub is_paused: AtomicBool,
     pub pause_clock: Mutex<(Option<i64>, i64, i64)>,
     pub mic_continuous: AtomicBool,
+    pub mic_suppression: AtomicU32,
     pub target_window: AtomicIsize,
     pub capture_options: AtomicU32,
     pub has_error: AtomicBool,
@@ -130,6 +132,7 @@ pub struct SharedState {
     pub aring_bytes: AtomicI64,
     pub mring: Mutex<VecDeque<RingAudio>>,
     pub mring_bytes: AtomicI64,
+    mic_ready: Condvar,
 
     pub raw: Mutex<VecDeque<RawFrame>>,
     pub raw_wait: Condvar,
@@ -222,6 +225,7 @@ impl SharedState {
             is_paused: AtomicBool::new(false),
             pause_clock: Mutex::new((None, 0, 0)),
             mic_continuous: AtomicBool::new(false),
+            mic_suppression: AtomicU32::new(0),
             target_window: AtomicIsize::new(0),
             capture_options: AtomicU32::new(2 | 8 | 1),
             has_error: AtomicBool::new(false),
@@ -252,6 +256,7 @@ impl SharedState {
             aring_bytes: AtomicI64::new(0),
             mring: Mutex::new(VecDeque::new()),
             mring_bytes: AtomicI64::new(0),
+            mic_ready: Condvar::new(),
             raw: Mutex::new(VecDeque::new()),
             raw_wait: Condvar::new(),
             active_encoder: AtomicI32::new(0),
@@ -413,7 +418,37 @@ impl SharedState {
         let smoothed = if pct >= prev { pct } else { ((prev * 7 + pct * 3) / 10).max(pct) };
         self.mic_live_peak.store(smoothed, Ordering::Relaxed);
         let secs = self.ring_seconds.load(Ordering::Relaxed);
-        trim_audio_ring(&mut ring, &self.mring_bytes, secs);
+        // Keep the leading edge while a save waits for the last filtered block.
+        let filtered = self.mic_suppression.load(Ordering::Relaxed) != 0;
+        trim_audio_ring(&mut ring, &self.mring_bytes, secs.saturating_add(i32::from(filtered)));
+        if filtered { self.mic_ready.notify_one(); }
+    }
+
+    fn microphone_snapshot(&self, end: i64) -> Vec<RingAudio> {
+        let mut ring = self.mring.lock().unwrap_or_else(|e| e.into_inner());
+        if self.mic_suppression.load(Ordering::Acquire) == 0 {
+            return ring.iter().cloned().collect();
+        }
+        // RNNoise needs a following block. Wait only for this clip's fixed
+        // boundary and never hold the system audio or video locks while waiting.
+        if self.running.load(Ordering::Acquire) && !self.is_paused.load(Ordering::Acquire)
+            && !ring.is_empty() && self.mic_fail_hr.load(Ordering::Relaxed) == 0
+        {
+            (ring, _) = self.mic_ready.wait_timeout_while(ring, Duration::from_millis(40), |q| {
+                q.back().is_some_and(|p| p.pts100ns + p.frames as i64 * SECOND_100NS / (AUDIO_RATE as i64) < end)
+            }).unwrap_or_else(|e| e.into_inner());
+        }
+        let mut out: Vec<_> = ring.iter().take_while(|p| p.pts100ns < end).cloned().collect();
+        if let Some(last) = out.last_mut() {
+            // Include each sample whose start is strictly before the cut.
+            let span = (end - last.pts100ns) as u64;
+            let samples = span.saturating_mul(AUDIO_RATE as u64).div_ceil(SECOND_100NS as u64) as i64;
+            if samples < last.frames as i64 {
+                last.frames = samples as u32;
+                last.data.truncate(samples as usize * 2);
+            }
+        }
+        out
     }
 
     pub fn reset_for_start(
@@ -503,7 +538,16 @@ fn trim_video_ring(ring: &mut VecDeque<RingVideo>, shared: &SharedState, ring_se
         let window = ring_seconds as i64 * SECOND_100NS;
         let newest = ring.back().unwrap().pts100ns;
         let cutoff = newest - window;
-        while ring.len() > 1 && ring[0].pts100ns < cutoff {
+        // Keep the preceding GOP for the MP4 edit list. A P-frame at the
+        // cutoff cannot be decoded alone. Bound preroll even if the encoder
+        // stops sending keyframes (normal GOP is about half a second).
+        let earliest = cutoff - 2 * SECOND_100NS;
+        let anchor = ring.iter()
+            .take_while(|frame| frame.pts100ns <= cutoff)
+            .filter(|frame| frame.keyframe && frame.pts100ns >= earliest)
+            .last()
+            .map_or(cutoff, |frame| frame.pts100ns);
+        while ring.len() > 1 && ring[0].pts100ns < anchor {
             let n = ring.pop_front().unwrap().data.len() as i64;
             shared.vring_bytes.fetch_sub(n, Ordering::Relaxed);
         }
@@ -1343,6 +1387,15 @@ impl Engine {
         if !save_memory_available(audio_bytes) {
             return IR_LOW_MEMORY;
         }
+        // Freeze the save boundary before copying packets and mixing audio.
+        let end = if self.shared.running.load(Ordering::Acquire) {
+            self.shared.timeline_now()
+        } else {
+            self.shared
+                .end_time
+                .load(Ordering::Acquire)
+                .max(self.shared.last_capture_pts.load(Ordering::Acquire))
+        };
         let snapshot: VecDeque<RingVideo> = {
             let v = self.shared.vring.lock().unwrap_or_else(|e| e.into_inner());
             if v.is_empty() {
@@ -1353,13 +1406,9 @@ impl Engine {
         let video: Vec<muxer::VideoSample> = snapshot.iter().map(|f| muxer::VideoSample {
             data: f.data.as_slice(), keyframe: f.keyframe, pts100ns: f.pts100ns,
         }).collect();
-        let (sys, mic) = {
-            let a = self.shared.aring.lock().unwrap_or_else(|e| e.into_inner());
-            let m = self.shared.mring.lock().unwrap_or_else(|e| e.into_inner());
-            let sys: Vec<_> = a.iter().cloned().collect();
-            let mic: Vec<_> = m.iter().cloned().collect();
-            (sys, mic)
-        };
+        let sys: Vec<_> = self.shared.aring.lock().unwrap_or_else(|e| e.into_inner())
+            .iter().cloned().collect();
+        let mic = self.shared.microphone_snapshot(end);
         let max_frames = (self.shared.ring_seconds.load(Ordering::Relaxed).max(1) as i64 + 1)
             * AUDIO_RATE as i64;
         let mixed = audio::mix(&sys, &mic, max_frames);
@@ -1375,14 +1424,6 @@ impl Engine {
         let fps = self.shared.fps.load(Ordering::Relaxed).max(1);
         let res_w = self.shared.res_w.load(Ordering::Relaxed).max(2) as u32;
         let res_h = self.shared.res_h.load(Ordering::Relaxed).max(2) as u32;
-        let end = if self.shared.running.load(Ordering::Acquire) {
-            self.shared.timeline_now()
-        } else {
-            self.shared
-                .end_time
-                .load(Ordering::Acquire)
-                .max(self.shared.last_capture_pts.load(Ordering::Acquire))
-        };
         let rc = muxer::mux_to_mp4_until(
             path,
             &video,
@@ -1849,7 +1890,8 @@ pub unsafe extern "C" fn IR_GetBufferStats(
                     0
                 }
             };
-            *buffered_ms = span_ms;
+            // Preroll is decoder input, not extra playback time.
+            *buffered_ms = span_ms.min(i64::from(s.ring_seconds.load(Ordering::Relaxed)) * 1000);
         }
     }));
 }
@@ -1985,6 +2027,19 @@ pub unsafe extern "C" fn IR_MicStatus(
             copy_wide(&text, active_name, active_cap);
         }
     }));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn IR_SetMicSuppression(engine: *mut Engine, percent: u32) -> i32 {
+    guard!({
+        let Some(engine) = engine.as_ref() else { return IR_FAIL; };
+        let _op = engine.op.lock().unwrap_or_else(|e| e.into_inner());
+        if percent > 100 || engine.is_running() {
+            return IR_FAIL;
+        }
+        engine.shared.mic_suppression.store(percent, Ordering::Release);
+        IR_OK
+    })
 }
 
 #[no_mangle]
@@ -2269,7 +2324,29 @@ fn retracement_eviction_preserves_order_and_bytes() {
         });
     }
     let ring = state.vring.lock().unwrap();
+    // Frame 3699 is the requested start. Frame 3660 is its decode anchor.
+    assert_eq!(ring.len(), 340);
+    assert_eq!(state.vring_bytes.load(Ordering::Relaxed), 340 * 21);
+    assert!(ring.front().unwrap().keyframe);
+    assert_eq!(ring.front().unwrap().pts100ns, 61 * SECOND_100NS);
+    assert_eq!(ring.back().unwrap().pts100ns, 3999 * SECOND_100NS / 60);
+}
+
+#[test]
+fn rollover_keeps_latest_decodable_start_and_bounds_missing_keyframes() {
+    let state = SharedState::new();
+    state.ring_seconds.store(5, Ordering::Relaxed);
+    for frame in 0..=600 {
+        push_encoded(&state, encoder::EncodedFrame {
+            data: vec![0x65; 10], keyframe: frame <= 60 && frame % 30 == 0,
+            pts100ns: frame * SECOND_100NS / 60,
+        });
+        if frame == 360 || frame == 389 {
+            let ring = state.vring.lock().unwrap();
+            assert_eq!(ring.front().unwrap().pts100ns, SECOND_100NS);
+        }
+    }
+    let ring = state.vring.lock().unwrap();
     assert_eq!(ring.len(), 301);
-    assert_eq!(state.vring_bytes.load(Ordering::Relaxed), 301 * 21);
-    assert_eq!(ring.back().unwrap().pts100ns - ring.front().unwrap().pts100ns, 5*SECOND_100NS);
+    assert_eq!(state.vring_bytes.load(Ordering::Relaxed), 3010);
 }

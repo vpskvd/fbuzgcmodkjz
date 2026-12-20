@@ -8,6 +8,7 @@ name = "engine"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+nnnoiseless = { version = "=0.5.2", default-features = false }
 windows-core = "0.61"
 windows = { version = "0.61", features = [
     "Foundation",
