@@ -56,7 +56,8 @@ function saveSettings(silent=false,start=false){
 function enableApply(){
  const key=$('.commitKey');if(!key)return;
  key.disabled=!!busy;
- const tip=running?'Save settings and restart the replay buffer · Ctrl+S':'Save settings · Ctrl+S';
+ const restart=running&&Object.keys(draft).some(k=>!['micSuppression','saveDestination','reserveGb','hotkeyVk','hotkeyModifiers'].includes(k)&&!liveKeys.includes(k)&&JSON.stringify(draft[k])!==JSON.stringify(cfg[k]));
+ const tip=restart?'Save settings and restart the replay buffer · Ctrl+S':'Save settings · Ctrl+S';
  key.dataset.tip=tip;key.setAttribute('aria-label',tip);
  const undo=$('.toolbar [data-do=revert]');undo.hidden=!dirty||(!saveError&&!invalidDraft()&&!Object.keys(draft).some(k=>!liveKeys.includes(k)&&JSON.stringify(draft[k])!==JSON.stringify(cfg[k]))&&startup===autoStart);
  const install=$('[data-do=update]');if(install)install.disabled=!!busy||applying||!release.available||release.pending
@@ -121,7 +122,7 @@ function preferences(){
   const mics=[['auto','System Default'],...hw.mics.map(m=>[m,m])];if(!mics.some(([k])=>k===s.microphone))mics.push([s.microphone,s.microphone+' (missing)']);
   const voice=s.recordMicrophone?
    setting('Device',hw.mics.length?'Changes take effect on the next capture.':'No devices available. Connect a microphone.',select('microphone',s.microphone,mics,'Microphone'))+
-   setting('Noise Suppression','RNNoise filters microphone noise only. 0% is off, 100% is fully filtered. Save with Ctrl+S to apply.',slide('micSuppression',s,0,100,'Noise suppression in percent','%')):'';
+   setting('Noise Suppression','RNNoise filters microphone noise only. 0% is off, 100% is fully filtered. Ctrl+S applies this setting without clearing the buffer.',slide('micSuppression',s,0,100,'Noise suppression in percent','%')):'';
   html+=group('Voice',sw('Microphone','Record your voice only during capture.','recordMicrophone')+voice+
    setting('Available Devices','Microphones found · '+hw.mics.length,btn('hardware','Refresh','')));
  }

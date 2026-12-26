@@ -37,7 +37,7 @@ internal sealed partial class Shell
         core.Navigate(Ui);
     }
     void Send(string type,object? data=null){
-        if(ready&&!quitting&&core!=null&&!IsDisposed && (Visible || type!="state"))
+        if(ready&&!quitting&&core!=null&&!IsDisposed && (!BackgroundView || type!="state"))
             core.PostWebMessageAsJson(JsonSerializer.Serialize(new{type,data},Store.Json));
     }
     void Notice(string text,bool error=false,bool saved=false){
@@ -86,6 +86,7 @@ internal sealed partial class Shell
     }
     async Task Scan(){
         int n=++scanVersion;
+        if(BackgroundView)return;
         string root=config.SaveDestination;
         var rules=config.SpecificWindows;
         var result=await Task.Run(()=>{
@@ -93,14 +94,14 @@ internal sealed partial class Shell
             var titles=clips.Select(c=>c.Game).Distinct().Select(folder=>new{folder,title=GameDetector.DisplayName(folder,rules)}).ToArray();
             return (clips,free:Library.Free(root),titles);
         });
-        if(n!=scanVersion || root!=config.SaveDestination || quitting)return;
+        if(n!=scanVersion || root!=config.SaveDestination || quitting || BackgroundView)return;
         index=result.clips.ToDictionary(x=>x.Id);
         Send("library",new{result.clips,result.free,result.titles});
     }
     async Task Meta(Clip clip){
         await metadata.WaitAsync();
         try{
-            if(quitting)return;
+            if(quitting||BackgroundView)return;
             if(!index.ContainsKey(clip.Id)){Send("meta",new{id=clip.Id,missing=true});return;}
             var data=await Task.Run(()=>Library.Metadata(clip));
             Send("meta",data);

@@ -297,7 +297,10 @@ internal sealed partial class Shell{
                 await Js("window.backupStats=stats;stats={active:true,method:1,encoder:4,frames:373,dropped:0,ms:6220,bytes:13824000};running=true;state='recording';update()");
                 await Wait("$('#sessionState').closest('.control').dataset.help.includes('373 frames')&&$('#alert').offsetHeight===0");
                 await Snap("statusHelp","describe($('#sessionState').closest('.control'))");
-                await Js("hideTip();stats.micHr=1;update()");
+                await Js("hideTip();window.rowPositions=()=>$$('.workspace .control').map(x=>x.getBoundingClientRect().top).join();window.wasAt=rowPositions();stats.audioHr=1;state='waiting for game';update()");
+                await Wait("$('#alert').offsetHeight===0&&!$('#alert').textContent&&$('#clock').textContent==='00:00'&&$('[data-do=save]').disabled&&wasAt===rowPositions()&&$('#sessionState').textContent==='Waiting For Game'");
+                Checks.Log("PASS waiting for game leaves all replay rows in place");
+                await Js("state='recording';stats.audioHr=0;stats.micHr=1;update()");
                 await Wait("$('#alert').offsetHeight>0&&$('#alert').textContent.includes('Microphone')&&$('main').scrollHeight===$('main').clientHeight");
                 await Snap("audioFault");
                 await Js("stats=backupStats;state='stopped';running=false;update()");

@@ -16,7 +16,7 @@ const clipDate=t=>new Date(t).toLocaleString('en-US',{day:'numeric',month:'short
 function tile(c){
  let meta=details.get(c.id),fav=stars.includes(c.id);
  return '<article class="clip" data-clip="'+c.id+'"><button class="poster" data-do="open:'+c.id+'" aria-label="Open '+esc(c.name)+'">'+
- (meta?.poster?'<img alt="" src="'+meta.poster+'">':meta?.error?'Preview unavailable':icon('film'))+
+ (meta?.poster?'<img loading="lazy" decoding="async" alt="" src="'+meta.poster+'">':meta?.error?'Preview unavailable':icon('film'))+
  '<span class="play">'+icon('play',true)+'</span>'+(meta?.seconds?'<time>'+time(Math.round(meta.seconds))+'</time>':'')+(fav?'<span class="pin">'+icon('star',true)+'</span>':'')+
  '</button><div class="split"><div class="grow"><strong class="trim" data-tip="'+esc(gameTitle(c.game))+'">'+esc(gameName(c.game))+(c.name.includes('_cut')?' · Edit':'')+'</strong><small class="clip-meta" data-tip="'+dateText(c.date)+'"><span>'+clipDate(c.date)+'</span><span>'+size(c.bytes)+'</span></small></div>'+ib('options:'+c.id,'more','Clip actions')+'</div></article>'
 }
@@ -55,7 +55,7 @@ function onMeta(data){
  pending.delete(data.id);
  if(data.missing||!getClip(data.id))return;
  details.set(data.id,data);
- if(details.size>120)details.delete(details.keys().next().value);
+ if(details.size>64)details.delete(details.keys().next().value);
  const card=$('[data-clip="'+data.id+'"]');if(card&&getClip(data.id)){
    const t=document.createElement('template');t.innerHTML=tile(getClip(data.id));
    card.querySelector('.poster').innerHTML=t.content.querySelector('.poster').innerHTML;

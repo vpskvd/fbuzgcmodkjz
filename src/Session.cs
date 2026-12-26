@@ -13,6 +13,14 @@ internal sealed partial class Shell
         if(old==startup&&JsonSerializer.Serialize(config,Store.Json)==JsonSerializer.Serialize(next,Store.Json)){
             Send("applied");return;
         }
+        // Change microphone processing without destroying the replay buffer.
+        var live=JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(config,Store.Json),Store.Json)!;
+        live.MicSuppression=next.MicSuppression;
+        live.SaveDestination=next.SaveDestination;live.ReserveGb=next.ReserveGb;
+        live.HotkeyVk=next.HotkeyVk;live.HotkeyModifiers=next.HotkeyModifiers;
+        live.Theme=next.Theme;live.Notify=next.Notify;live.CloseToTray=next.CloseToTray;live.DebugLogging=next.DebugLogging;
+        bool restart=previous!=null && JsonSerializer.Serialize(live,Store.Json)!=JsonSerializer.Serialize(next,Store.Json);
+        bool adjust=previous!=null && !restart && next.MicSuppression!=config.MicSuppression;
         bool swap=!registered||next.HotkeyVk!=config.HotkeyVk||next.HotkeyModifiers!=config.HotkeyModifiers;
         Busy("Applying settings");
         try{
@@ -22,7 +30,7 @@ internal sealed partial class Shell
                 Directory.CreateDirectory(next.SaveDestination);
                 using var probe=new FileStream(Path.Combine(next.SaveDestination,".retracement-"+Guid.NewGuid()),FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose);
             }
-            if(previous!=null){
+            if(restart){
                 next.CheckHardware();
                 Library.Space(next,0);
             }
@@ -36,8 +44,10 @@ internal sealed partial class Shell
             }
             try{
                 if(old!=startup)StartupManager.SetEnabled(startup);
+                if(adjust)previous!.UpdateSuppression(next.MicSuppression);
                 Store.Write("settings",next);
             }catch{
+                if(adjust)previous!.UpdateSuppression(config.MicSuppression);
                 if(swap){UnregisterHotKey(Handle,71);registered=Bind(config);}
                 if(old!=StartupManager.IsEnabled())StartupManager.SetEnabled(old);
                 throw;
@@ -45,17 +55,17 @@ internal sealed partial class Shell
             config=next;chosen=null;Logger.Enabled=config.DebugLogging;Snapshot();
             Send("applied");
             if(changedFolder)Map();
-            if(previous!=null){
+            if(restart){
                 pulse.Stop();recorder=null;audioWarning=null;lastState="";
                 try{
-                    await Task.Run(previous.Dispose);
+                    await Task.Run(previous!.Dispose);
                     await Connect();
                 }catch(Exception ex){
                     Notice("Settings saved. Capture stopped. "+ex.Message,true);
                 }
             }
             if(!silent && (previous==null||recorder!=null))
-                Notice(previous==null?"Settings saved.":"Settings saved. Replay buffer restarted.");
+                Notice(!restart?"Settings saved.":"Settings saved. Replay buffer restarted.");
             if(changedFolder||changedRules)await Scan();
         }finally{Busy();if(previous!=null)await Poll();}
     }
@@ -109,10 +119,12 @@ internal sealed partial class Shell
                     "recording"=>"Recording",
                     "paused"=>"Paused",
                     "waiting for game"=>"Waiting for game",
+                    "replay ready"=>"Replay ready",
                     "restarting capture"=>"Reconnecting",
                     _=>"Capture error"
                 };
                 Text=tray.Text="Retracement · "+label;
+                if(data.state=="replay ready")Notice("Replay ready. Save before the next game starts.");
                 if(data.state=="error"||data.state=="capture unavailable")Notice("No frames received. Check the source and restart capture.",true);
                 lastState=data.state;
             }
@@ -132,7 +144,7 @@ internal sealed partial class Shell
         savedAt=Environment.TickCount64;
         Busy("Saving replay");
         try{await SaveBuffer();Notice("Replay saved.",false,true);}
-        finally{Busy();}
+        finally{Busy();await Poll();}
     }
     async Task SaveBuffer(){
             var r=recorder??throw new IOException("Capture has stopped.");

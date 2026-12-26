@@ -43,6 +43,7 @@ internal sealed partial class Shell
         }
         RefreshEdge();MemoryTarget();
         if(restored&&ready&&Visible&&!quitting){
+            _=Safe(Scan);_=Safe(Poll);
             SetLevel(0,false);
             Transition(Destination.Studio);
         }

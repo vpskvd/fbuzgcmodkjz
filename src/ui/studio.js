@@ -19,7 +19,7 @@ const libraryLinks=[['allClips','All Clips','film'],['favorites','Favorites','st
 const settingLinks=[['section:games','Games','game'],['section:audio','Audio','headphones'],['section:app','Application','controls']];
 const routes=[['Capture',[['home','Replay','record'],['settings','Settings','settings']]],['Media',[['library','Library','library'],['section:storage','Storage','drive']]]];
 const branches={settings:['preferences',settingLinks],library:['collections',libraryLinks]};
-const stateNames={recording:'Recording',stopped:'Off',paused:'Paused','waiting for game':'Waiting For Game','restarting capture':'Connecting','capture unavailable':'No Signal',error:'Error'};
+const stateNames={recording:'Recording',stopped:'Off',paused:'Paused','waiting for game':'Waiting For Game','replay ready':'Replay Ready','restarting capture':'Connecting','capture unavailable':'No Signal',error:'Error'};
 function navButton([a,t,k]){
  const branch=branches[a];
  return '<button data-do="'+a+'" aria-label="'+t+'" '+(branch?'aria-controls="'+branch[0]+'" aria-expanded="false"':'')+'>'+icon(k)+'<span>'+t+'</span></button>'+
@@ -137,25 +137,27 @@ function refreshRows(){
 function update(){
  statusLabel();enableApply();
  if(!$('#clock'))return;
- const t=(running?cfg:draft).replayDurationSeconds||0,sec=Math.min(t,(stats.ms||0)/1000);
+ const waiting=state==='waiting for game';
+ const t=(running?cfg:draft).replayDurationSeconds||0,sec=waiting?0:Math.min(t,(stats.ms||0)/1000);
  $('#clock').textContent=time(sec);$('.meter progress').max=Math.max(1,t);$('.meter progress').value=sec;
  const text=!applying&&busy||activeGame&&state==='recording'&&gameName(activeGame)||stateNames[state]||'Waiting';
  $('#sessionState').textContent=text;
  const statusRow=$('#sessionState').closest('.control');
  const title=activeGame&&state==='recording'?gameTitle(activeGame):text;
  const encoder={1:'CPU',2:'GPU',4:'GPU · D3D11'}[stats.encoder]||'';
- if(running&&stats.active){
+ if(running&&!waiting&&stats.active){
   const detail=[title,(stats.method?'DXGI':'WGC')+'  ·  H.264 '+encoder];
   if(Number.isFinite(stats.frames))detail.push(stats.frames+' frames');
   statusRow.dataset.help=detail.join('\n')
- }else delete statusRow.dataset.help;
+ }else if(state==='replay ready')statusRow.dataset.help='Save the last replay before the next game starts.';
+ else delete statusRow.dataset.help;
  $('#sessionState').classList.toggle('accent',state==='recording');
- $('#memory').textContent=running?size(stats.bytes||0):'—';
- $('#drops').textContent=stats.active&&Number.isFinite(stats.frames)&&Number.isFinite(stats.dropped)?stats.dropped+' / '+(stats.frames+stats.dropped):'—';
+ $('#memory').textContent=running?size(waiting?0:stats.bytes||0):'—';
+ $('#drops').textContent=!waiting&&stats.active&&Number.isFinite(stats.frames)&&Number.isFinite(stats.dropped)?stats.dropped+' / '+(stats.frames+stats.dropped):'—';
  const arm=$('#arm');arm.checked=running;arm.disabled=!!busy;
  $('[data-do=save]').disabled=!running||sec<.5||!!busy;
  const alert=$('#alert');
- let message=stats.micHr?'Microphone error. Check the device.':stats.audioHr?'Audio source unavailable.':state==='waiting for game'?'Open a supported game or add a rule in Games.':state==='paused'?'Game minimized. Audio and video paused.':state==='error'||state==='capture unavailable'?'No frames received. Check the source and restart capture.':'';
+ let message=waiting?'':stats.micHr?'Microphone error. Check the device.':stats.audioHr?'Audio source unavailable.':state==='paused'?'Game minimized. Audio and video paused.':state==='error'||state==='capture unavailable'?'No frames received. Check the source and restart capture.':'';
  if(!registered&&!dirty)message='Shortcut in use. Choose another in Application.';
  alert.firstElementChild.textContent=message;alert.classList.toggle('emptyHint',!message)
 }
@@ -361,7 +363,11 @@ chrome.webview.addEventListener('message',e=>{
  case 'progress':progress(d);break;
  case 'exported':exporting=false;editing=false;search=game='';onlyStar=false;sort='new';backScroll=0;backPage='library';leavePlayerNow();break;
  case 'full':full=d;document.body.classList.toggle('full',d);closeChoices();refreshFull();showControls();requestAnimationFrame(()=>{layoutCrop();scheduleStrip()});break;
- case 'suspend':suspendPlayer();break;
+ case 'suspend':
+  suspendPlayer();
+  observer.disconnect();pending.clear();details.clear();
+  $$('.poster img').forEach(img=>img.remove());
+  break;
  case 'navigate':go(d);break;
  case 'askStop':stopBox();break;
  case 'notice':

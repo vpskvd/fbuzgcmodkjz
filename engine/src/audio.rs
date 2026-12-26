@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Arc;
 
 use crate::{RingAudio, SharedState, SECOND_100NS};
@@ -635,44 +635,48 @@ fn spawn_source(
     std::thread::Builder::new()
         .name(format!("ir-{}", sink.label()))
         .spawn(move || unsafe {
-            let result = (|| -> windows::core::Result<()> {
-                let _apartment = ComApartment::new()?;
-                if sink == Sink::System {
-                    let apps = shared
-                        .audio_apps
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .clone();
-                    if !apps.is_empty() {
-                        return run_selected_apps(&shared, &apps);
-                    }
-                    if shared.capture_options.load(Ordering::Acquire) & 64 != 0 {
-                        let window = HWND(shared.target_window.load(Ordering::Acquire) as *mut _);
-                        let mut pid = 0;
-                        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
-                            window,
-                            Some(&mut pid),
-                        );
-                        if pid == 0 {
-                            return Err(Error::from_hresult(E_INVALIDARG));
+            // An audio endpoint can disappear mid-replay. Reconnect only this
+            // stream, preserving video and never switching to desktop loopback.
+            let mut game_pid = None;
+            while shared.running.load(Ordering::Acquire) {
+                let result = (|| -> windows::core::Result<()> {
+                    let _apartment = ComApartment::new()?;
+                    if sink == Sink::System {
+                        let apps = shared
+                            .audio_apps
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clone();
+                        if !apps.is_empty() {
+                            return run_selected_apps(&shared, &apps);
                         }
-                        return run_client(&shared, process_client(pid)?, None, sink);
+                        if shared.capture_options.load(Ordering::Acquire) & 64 != 0 {
+                            let window = HWND(shared.target_window.load(Ordering::Acquire) as *mut _);
+                            let mut pid = 0;
+                            windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+                                window,
+                                Some(&mut pid),
+                            );
+                            if pid == 0 || *game_pid.get_or_insert(pid) != pid {
+                                return Err(Error::from_hresult(E_INVALIDARG));
+                            }
+                            return run_client(&shared, process_client(pid)?, None, sink);
+                        }
                     }
-                }
-                let device = if sink == Sink::System {
-                    enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)?
-                } else {
-                    let (device, name) = resolve_mic_device(device_name.as_deref())?;
-                    *shared.mic_active.lock().unwrap_or_else(|e| e.into_inner()) = name;
-                    device
-                };
-                run_source(&shared, &device, sink)
-            })();
-            if let Err(error) = result {
+                    let device = if sink == Sink::System {
+                        enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)?
+                    } else {
+                        let (device, name) = resolve_mic_device(device_name.as_deref())?;
+                        *shared.mic_active.lock().unwrap_or_else(|e| e.into_inner()) = name;
+                        device
+                    };
+                    run_source(&shared, &device, sink)
+                })();
+                let Err(error) = result else { break; };
                 sink.note_fail(&shared, error.code().0 as i64);
-                if sink == Sink::System && shared.capture_options.load(Ordering::Acquire) & 64 != 0
-                {
-                    shared.has_error.store(true, Ordering::Release);
+                for _ in 0..20 {
+                    if !shared.running.load(Ordering::Acquire) { return; }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
                 }
             }
         })
@@ -684,8 +688,8 @@ fn find_matching_root_pids(target_apps: &[String]) -> Vec<u32> {
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
     };
-    let mut matches: Vec<(u32, u32, String)> = Vec::new();
-    let mut all_matched_pids: HashMap<u32, String> = HashMap::new();
+    let mut matches = HashSet::new();
+    let mut parents = HashMap::new();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
             return Vec::new();
@@ -701,14 +705,14 @@ fn find_matching_root_pids(target_apps: &[String]) -> Vec<u32> {
                     .iter()
                     .position(|&c| c == 0)
                     .unwrap_or(entry.szExeFile.len());
-                let exe = String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase();
+                parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+                let exe = String::from_utf16_lossy(&entry.szExeFile[..end]).to_lowercase();
                 let exe_stem = exe.strip_suffix(".exe").unwrap_or(&exe);
                 if target_apps.iter().any(|t| {
                     let ts = t.strip_suffix(".exe").unwrap_or(t.as_str());
                     exe == *t || exe_stem == ts
                 }) {
-                    all_matched_pids.insert(entry.th32ProcessID, exe.clone());
-                    matches.push((entry.th32ProcessID, entry.th32ParentProcessID, exe));
+                    matches.insert(entry.th32ProcessID);
                 }
                 if Process32NextW(snap, &mut entry).is_err() {
                     break;
@@ -717,48 +721,55 @@ fn find_matching_root_pids(target_apps: &[String]) -> Vec<u32> {
         }
         let _ = CloseHandle(snap);
     }
-    let mut roots = Vec::new();
-    for (pid, ppid, exe) in matches {
-        if all_matched_pids.get(&ppid).is_some_and(|p_exe| p_exe == &exe) {
-            continue;
+    selected_roots(&matches, &parents)
+}
+
+// Process loopback already includes descendants, even under a different
+// executable name. A launcher and its game must not produce duplicate audio.
+fn selected_roots(matches: &HashSet<u32>, parents: &HashMap<u32, u32>) -> Vec<u32> {
+    matches.iter().copied().filter(|&pid| {
+        let mut current = pid;
+        let mut seen = HashSet::new();
+        while let Some(&parent) = parents.get(&current) {
+            if parent == 0 || parent == pid || !seen.insert(parent) { break; }
+            if matches.contains(&parent) { return false; }
+            current = parent;
         }
-        roots.push(pid);
-    }
-    roots
+        true
+    }).collect()
 }
 
 struct AppAudioSlot {
     stop: Arc<AtomicBool>,
-    alive: Arc<AtomicBool>,
+    failure: Arc<AtomicI64>,
     handle: Option<std::thread::JoinHandle<()>>,
 }
 
 impl AppAudioSlot {
-    fn spawn(shared: &Arc<SharedState>, pid: u32) -> Self {
+    fn spawn(shared: &Arc<SharedState>, pid: u32, prior: i64) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let alive = Arc::new(AtomicBool::new(true));
+        let failure = Arc::new(AtomicI64::new(prior));
         let s_shared = shared.clone();
         let s_stop = stop.clone();
-        let s_alive = alive.clone();
+        let worker_failure = failure.clone();
         let handle = std::thread::Builder::new()
             .name(format!("ir-app-aud-{pid}"))
             .spawn(move || unsafe {
                 let result = (|| -> Result<()> {
                     let _com = ComApartment::new()?;
-                    capture_process_pcm(&s_shared, &s_stop, process_client(pid)?)
+                    capture_process_pcm(&s_shared, &s_stop, process_client(pid)?, &worker_failure)
                 })();
                 if let Err(error) = result {
-                    Sink::System.note_fail(&s_shared, error.code().0 as i64);
+                    worker_failure.store(error.code().0 as i64, Ordering::Release);
                 }
-                s_alive.store(false, Ordering::Release);
             })
             .ok();
         if handle.is_none() {
-            alive.store(false, Ordering::Release);
+            failure.store(E_FAIL.0 as i64, Ordering::Release);
         }
         Self {
             stop,
-            alive,
+            failure,
             handle,
         }
     }
@@ -803,7 +814,13 @@ impl PacketClock {
         // that are already covered by this stream on the common timeline.
         let overlap = next.saturating_sub(start).saturating_sub(SECOND_100NS / 1000);
         let skip = sample_index(overlap.max(0)).min(frames as i64) as u32;
-        let pts = start.max(next);
+        // Small positive timestamp jitter also needs a dead band. Otherwise
+        // each late packet inserts silence even when the PCM is contiguous.
+        let pts = if !discontinuity && start.abs_diff(next) <= (SECOND_100NS / 1000) as u64 {
+            next
+        } else {
+            start.max(next)
+        };
         self.next = Some(pts.saturating_add(pts_of((frames - skip) as i64)));
         (pts, skip)
     }
@@ -813,6 +830,7 @@ unsafe fn capture_process_pcm(
     shared: &Arc<SharedState>,
     stop: &AtomicBool,
     client: IAudioClient,
+    failure: &AtomicI64,
 ) -> windows::core::Result<()> {
     let format = pcm_format(2);
     let flags = AUDCLNT_STREAMFLAGS_LOOPBACK
@@ -825,6 +843,7 @@ unsafe fn capture_process_pcm(
     let capture: IAudioCaptureClient = client.GetService()?;
     client.Start()?;
     let _stream = AudioStream(client);
+    failure.store(0, Ordering::Release);
 
     let mut clock = PacketClock::default();
     while shared.running.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
@@ -860,24 +879,31 @@ unsafe fn run_selected_apps(
     let mut tick: u32 = 0;
 
     while shared.running.load(Ordering::Acquire) {
-        if tick % 30 == 0 {
+        if tick % 10 == 0 {
             let desired: HashSet<u32> = find_matching_root_pids(target_apps).into_iter().collect();
             let dead: Vec<u32> = slots
                 .iter()
-                .filter(|(pid, slot)| !desired.contains(pid) || !slot.alive.load(Ordering::Acquire))
+                .filter(|(pid, slot)| !desired.contains(pid) || slot.handle.as_ref().is_none_or(|h| h.is_finished()))
                 .map(|(pid, _)| *pid)
                 .collect();
             for pid in dead {
                 if let Some(mut s) = slots.remove(&pid) {
                     s.shutdown();
+                    if desired.contains(&pid) {
+                        slots.insert(pid, AppAudioSlot::spawn(shared, pid, s.failure.load(Ordering::Acquire)));
+                    }
                 }
             }
             for pid in desired {
                 if !slots.contains_key(&pid) {
-                    slots.insert(pid, AppAudioSlot::spawn(shared, pid));
+                    slots.insert(pid, AppAudioSlot::spawn(shared, pid, 0));
                 }
             }
         }
+        // Keep a failure visible until that particular client recovers or exits.
+        let error = slots.values().map(|s| s.failure.load(Ordering::Acquire))
+            .find(|&hr| hr != 0).unwrap_or(0);
+        Sink::System.note_fail(shared, error);
         tick = tick.wrapping_add(1);
 
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -946,6 +972,7 @@ unsafe fn run_client(
     let capture: IAudioCaptureClient = client.GetService()?;
     client.Start()?;
     let _stream = AudioStream(client);
+    sink.note_fail(shared, 0);
     let silence = if sink == Sink::System {
         device.and_then(|device| Silence::start(device).ok())
     } else {
@@ -1037,7 +1064,7 @@ impl Silence {
 }
 
 fn sample_index(pts100ns: i64) -> i64 {
-    pts100ns.saturating_mul(OUT_RATE as i64) / SECOND_100NS
+    pts100ns.saturating_mul(OUT_RATE as i64).saturating_add(SECOND_100NS / 2) / SECOND_100NS
 }
 
 fn pts_of(sample: i64) -> i64 {
@@ -1127,6 +1154,46 @@ fn to_i16(v: f32) -> i16 {
     }
 }
 
+// Offline mixing permits lookahead without adding latency to the replay.
+// Use one gain for both channels. Reach the new level over the preceding
+// 5 ms, then recover slowly across chunk and one-second block boundaries.
+struct StereoLimiter {
+    gain: f32,
+    release: f32,
+}
+
+impl StereoLimiter {
+    fn new() -> Self {
+        Self { gain: 1.0, release: 1.0 - (-1.0 / (0.18 * OUT_RATE as f32)).exp() }
+    }
+
+    fn apply(&mut self, l: &mut [f32], r: &mut [f32], count: usize) {
+        const LOOK: usize = OUT_RATE as usize / 200;
+        let mut peaks = std::collections::VecDeque::<(usize, f32)>::with_capacity(LOOK + 1);
+        let mut next = 0;
+        for i in 0..count {
+            while peaks.front().is_some_and(|p| p.0 < i) { peaks.pop_front(); }
+            while next <= i + LOOK && next < l.len() {
+                let peak = l[next].abs().max(r[next].abs());
+                while peaks.back().is_some_and(|p| p.1 < peak) { peaks.pop_back(); }
+                peaks.push_back((next, peak));
+                next += 1;
+            }
+            let &(at, peak) = peaks.front().unwrap();
+            let target = 32_000.0 / peak.max(32_000.0);
+            if target < self.gain {
+                self.gain += (target - self.gain) / (at - i + 1) as f32;
+            } else {
+                self.gain += (target - self.gain) * self.release;
+            }
+            // A smaller, earlier peak may precede the maximum in the window.
+            self.gain = self.gain.min(32_000.0 / l[i].abs().max(r[i].abs()).max(32_000.0));
+            l[i] *= self.gain;
+            r[i] *= self.gain;
+        }
+    }
+}
+
 pub fn mix(sys: &[RingAudio], mic: &[RingAudio], max_frames: i64) -> Vec<RingAudio> {
     let mut sys_spans = spans(sys, 2);
     let mut mic_spans = spans(mic, 1);
@@ -1171,20 +1238,23 @@ pub fn mix(sys: &[RingAudio], mic: &[RingAudio], max_frames: i64) -> Vec<RingAud
     let mut r: Vec<f32> = Vec::new();
     let mut data: Vec<u8> = Vec::with_capacity(MIX_CHUNK_FRAMES * 4);
     let mut base = lo;
+    let mut limiter = StereoLimiter::new();
 
     while base < hi {
         let block_end = (base + MIX_BLOCK_FRAMES).min(hi);
         let n = (block_end - base) as usize;
+        let ahead = (block_end + OUT_RATE as i64 / 200).min(hi);
+        let padded = (ahead - base) as usize;
         l.clear();
-        l.resize(n, 0.0);
+        l.resize(padded, 0.0);
         r.clear();
-        r.resize(n, 0.0);
+        r.resize(padded, 0.0);
 
         accumulate(
             &sys_spans,
             &mut sys_cur,
             base,
-            block_end,
+            ahead,
             sys,
             2,
             sys_gain,
@@ -1195,7 +1265,7 @@ pub fn mix(sys: &[RingAudio], mic: &[RingAudio], max_frames: i64) -> Vec<RingAud
             &mic_spans,
             &mut mic_cur,
             base,
-            block_end,
+            ahead,
             mic,
             1,
             mic_gain,
@@ -1203,6 +1273,7 @@ pub fn mix(sys: &[RingAudio], mic: &[RingAudio], max_frames: i64) -> Vec<RingAud
             &mut r,
         );
 
+        limiter.apply(&mut l, &mut r, n);
         let mut off = 0usize;
         while off < n {
             let take = MIX_CHUNK_FRAMES.min(n - off);
@@ -1309,6 +1380,14 @@ mod tests {
     }
 
     #[test]
+    fn nested_selected_apps_have_only_one_loopback_per_tree() {
+        let parents = HashMap::from([(1,0), (2,1), (3,2), (4,3), (5,8), (8,9), (9,8)]);
+        let mut roots = selected_roots(&HashSet::from([1,3,4,5]), &parents);
+        roots.sort_unstable();
+        assert_eq!(roots, [1,5]);
+    }
+
+    #[test]
     fn no_sources_produces_nothing() {
         assert!(mix(&[], &[], WIDE).is_empty());
     }
@@ -1344,6 +1423,19 @@ mod tests {
         );
         assert_eq!(all(&out, both(20000, 20000)).len(), 960);
         assert!(head(20000) + head(20000) < 32767.0);
+    }
+
+    #[test]
+    fn limiter_anticipates_peaks_across_blocks_and_preserves_stereo() {
+        let base = stereo_pkt(0, 96000, 20000, 10000);
+        let peak = stereo_pkt(48000, 480, 30000, 15000);
+        let pcm = flat(&mix(&[base, peak], &[], WIDE));
+        assert_eq!(pcm.len(), 192000);
+        assert!(pcm.iter().all(|&x| x.unsigned_abs() <= 32000));
+        assert!(pcm[47999*2] < 14000);
+        assert!(pcm[48500*2] < 15000);
+        assert!(pcm[95000*2] > 19900);
+        assert!(pcm.chunks_exact(2).all(|p| (p[0] as i32 - 2*p[1] as i32).abs() <= 2));
     }
 
     #[test]
@@ -1410,6 +1502,14 @@ mod tests {
     }
 
     #[test]
+    fn arbitrary_packet_boundaries_do_not_duplicate_or_drop_samples() {
+        let packets = (0..1000).map(|i| stereo_pkt(i * 137, 137, 1111, -2222)).collect::<Vec<_>>();
+        let output = mix(&packets, &[], WIDE);
+        assert_eq!(total_frames(&output), 137000);
+        assert!(flat(&output).chunks_exact(2).all(|p| p == [1111, -2222]));
+    }
+
+    #[test]
     fn stalled_reader_does_not_shift_one_track() {
         let mut clock = PacketClock::default();
         let base = SECOND_100NS;
@@ -1421,6 +1521,16 @@ mod tests {
             let bad = (10..15).contains(&i);
             let result = clock.locate(480, if bad { 0 } else { at as u64 }, if bad { error } else { 0 }, now);
             assert_eq!(result, (at, 0));
+        }
+    }
+
+    #[test]
+    fn symmetric_timestamp_jitter_keeps_pcm_contiguous() {
+        let mut clock = PacketClock::default();
+        for i in 0..1000 {
+            let at = SECOND_100NS + pts(i * 480);
+            let jitter = [0, 9000, -6000, 4000, -9000][i as usize % 5];
+            assert_eq!(clock.locate(480, (at + jitter) as u64, 0, at + pts(480)), (at, 0));
         }
     }
 

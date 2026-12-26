@@ -107,6 +107,17 @@ impl<'a> MicStream<'a> {
 
     pub fn packet(&mut self, data: &[u8], pts: i64, discontinuous: bool) {
         let frames = data.len() / 2;
+        // Keep the model warm for strength changes. Crossing bypass must
+        // flush the old lookahead before emitting unfiltered microphone PCM.
+        let percent = self.shared.mic_suppression.load(Ordering::Acquire);
+        if percent != self.percent {
+            if percent == 0 {
+                self.interrupt();
+            } else if let Some(f) = self.filter.as_mut() {
+                f.wet = percent as f32 / 100.;
+            }
+            self.percent = percent;
+        }
         if self.percent == 0 {
             self.shared.push_mic_at(data, frames as u32, pts);
             return;
@@ -116,7 +127,7 @@ impl<'a> MicStream<'a> {
                 .filter
                 .as_ref()
                 .and_then(|f| f.next_pts)
-                .is_some_and(|expected| expected.abs_diff(pts) > (SECOND_100NS / 50) as u64)
+                .is_some_and(|expected| expected.abs_diff(pts) > ticks(1) as u64)
         {
             self.interrupt();
         }
@@ -261,6 +272,43 @@ mod tests {
     }
 
     #[test]
+    fn short_unflagged_gap_does_not_splice_half_frames() {
+        let s = SharedState::new();
+        s.mic_suppression.store(90, Ordering::Release);
+        let mut mic = MicStream::new(&s);
+        mic.packet(&[23; N], 0, false);
+        mic.packet(&[0; N], ticks(N + N/2), false);
+        drop(mic);
+        let q = s.mring.lock().unwrap();
+        assert_eq!(q.len(), 2);
+        assert_eq!(q[0].frames, 240);
+        assert_eq!(q[1].pts100ns, 150_000);
+        assert!(q[1].data.iter().all(|&x| x == 0));
+    }
+
+    #[test]
+    fn live_strength_preserves_pending_samples_and_bypass() {
+        let mut engine = Engine::new();
+        let s = engine.shared.clone();
+        s.running.store(true, Ordering::Release);
+        let mut mic = MicStream::new(&s);
+        for (i, strength) in [0, 90, 45, 0, 100, 0].into_iter().enumerate() {
+            assert_eq!(unsafe { IR_SetMicSuppression(&mut engine, strength) }, IR_OK);
+            mic.packet(&[19; 1440], ticks(i * 720), false);
+            assert_eq!(mic.percent, strength);
+        }
+        drop(mic);
+        assert_eq!(s.mic_frames.load(Ordering::Acquire), 4320);
+        let q = s.mring.lock().unwrap();
+        assert_eq!(q.back().unwrap().data, vec![19;1440]);
+        let mut at = 0;
+        for packet in q.iter() {
+            assert_eq!(packet.pts100ns, ticks(at));
+            at += packet.frames as usize;
+        }
+    }
+
+    #[test]
     fn live_save_collects_pending_filtered_frame_without_extending_clip() {
         let s = SharedState::new();
         s.running.store(true, Ordering::Release);
@@ -269,7 +317,7 @@ mod tests {
         stream.packet(&[0; N * 4], 0, false);
         assert_eq!(s.mring.lock().unwrap().len(), 1);
         std::thread::scope(|scope| {
-            let save = scope.spawn(|| s.microphone_snapshot(ticks(N + 130)));
+            let save = scope.spawn(|| s.audio_snapshot(true, ticks(N + 130), std::time::Instant::now() + std::time::Duration::from_millis(45)));
             stream.packet(&[0; N * 2], ticks(2 * N), false);
             let audio = save.join().unwrap();
             assert_eq!(audio.len(), 2);

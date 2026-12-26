@@ -149,19 +149,17 @@ fn drain_outputs(
         match hr {
             Ok(()) => {
                 if let Some(sample) = got_sample {
-                    if let Ok(buf) = unsafe { sample.ConvertToContiguousBuffer() } {
-                        let mut ptr: *mut u8 = std::ptr::null_mut();
-                        let mut len = 0u32;
-                        unsafe {
-                            if buf.Lock(&mut ptr, None, Some(&mut len)).is_ok() {
-                                if len > 0 && !ptr.is_null() {
-                                    let slice = std::slice::from_raw_parts(ptr, len as usize);
-                                    *max_frame_bytes = (*max_frame_bytes).max(slice.len());
-                                    frames.push(slice.to_vec());
-                                }
-                                let _ = buf.Unlock();
-                            }
+                    let buf = unsafe { sample.ConvertToContiguousBuffer() }.map_err(|e| e.code().0)?;
+                    let mut ptr = std::ptr::null_mut();
+                    let mut len = 0u32;
+                    unsafe {
+                        buf.Lock(&mut ptr, None, Some(&mut len)).map_err(|e| e.code().0)?;
+                        if len > 0 && !ptr.is_null() {
+                            let slice = std::slice::from_raw_parts(ptr, len as usize);
+                            *max_frame_bytes = (*max_frame_bytes).max(slice.len());
+                            frames.push(slice.to_vec());
                         }
+                        buf.Unlock().map_err(|e| e.code().0)?;
                     }
                 }
             }
@@ -272,8 +270,8 @@ pub fn encode_pcm(pcm: &[u8], sample_rate: u32, channels: u32) -> Result<Encoded
             sample.AddBuffer(&buffer).map_err(|e| e.code().0)?;
             let pts = (fed_samples as i64 * 10_000_000) / sample_rate as i64;
             let dur = (chunk_samples as i64 * 10_000_000) / sample_rate as i64;
-            let _ = sample.SetSampleTime(pts);
-            let _ = sample.SetSampleDuration(dur);
+            sample.SetSampleTime(pts).map_err(|e| e.code().0)?;
+            sample.SetSampleDuration(dur).map_err(|e| e.code().0)?;
             mft.ProcessInput(0, &sample, 0).map_err(|e| e.code().0)?;
         }
         fed_samples += chunk_samples;
@@ -282,7 +280,7 @@ pub fn encode_pcm(pcm: &[u8], sample_rate: u32, channels: u32) -> Result<Encoded
 
     unsafe {
         let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-        let _ = mft.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
+        mft.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0).map_err(|e| e.code().0)?;
     }
     drain_outputs(&mft, provides_samples, out_buf_size, &mut frames, &mut max_frame_bytes)?;
 

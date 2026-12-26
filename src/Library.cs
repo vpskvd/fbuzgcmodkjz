@@ -64,10 +64,10 @@ internal sealed class Library
         try{
             var comp=new MediaComposition();
             comp.Clips.Add(await MediaClip.CreateFromFileAsync(file));
-            using var png=await comp.GetThumbnailAsync(TimeSpan.FromSeconds(Math.Min(1,prop.Duration.TotalSeconds/3)),480,0,VideoFramePrecision.NearestFrame);
+            using var png=await comp.GetThumbnailAsync(TimeSpan.FromSeconds(Math.Min(1,prop.Duration.TotalSeconds/3)),384,0,VideoFramePrecision.NearestFrame);
             poster=await ImageData(png.AsStreamForRead());
         }catch(Exception ex) when(ex is not OutOfMemoryException){
-            using var thumb=await file.GetThumbnailAsync(ThumbnailMode.VideosView,480,ThumbnailOptions.None);
+            using var thumb=await file.GetThumbnailAsync(ThumbnailMode.VideosView,384,ThumbnailOptions.None);
             if(thumb!=null && thumb.Type==ThumbnailType.Image && thumb.Size>0)poster=await ImageData(thumb.AsStreamForRead());
         }
         return new{id=c.Id,poster,seconds=prop.Duration.TotalSeconds,width=prop.Width,height=prop.Height};

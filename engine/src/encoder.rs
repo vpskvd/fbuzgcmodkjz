@@ -2465,6 +2465,63 @@ mod native_regression_tests {
             }
         }
     }
+    // Identical flash and pulse timestamps, including cuts between keyframes.
+    #[test]
+    fn replay_sync_markers() {
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap(); }
+        let mut encoder = VideoEncoder::create(EncoderPref::Software, 160, 96, 60, 500_000).unwrap();
+        let mut out = Vec::new();
+        for i in 0..240i64 {
+            if (18..=20).contains(&i) { continue; } // 67 ms presentation gap
+            let pixels = vec![if i % 60 == 30 { 255 } else { 0 }; 160 * 96 * 4];
+            encoder.encode_bgra(&pixels, 160, 96, 640, i * 10_000_000 / 60, &mut out).unwrap();
+        }
+        encoder.flush(&mut out);
+        drop(encoder);
+        let video: Vec<_> = out.iter().map(|f| crate::muxer::VideoSample {
+            data: &f.data, keyframe: f.keyframe, pts100ns: f.pts100ns,
+        }).collect();
+        let mut pcm = vec![0u8; 4 * 48_000 * 4];
+        for i in 0..4 {
+            let p = (i * 48_000 + 24_000) * 4;
+            pcm[p..p+4].copy_from_slice(&[0, 100, 0, 100]);
+        }
+        let audio = [crate::muxer::AudioSample { data: pcm, frames: 192_000, pts100ns: 0 }];
+        for cut in [0, 18, 7, 60, 73] {
+            let end = (cut + 120) * 10_000_000 / 60 - if cut == 0 { 0 } else { 71_000 };
+            let file = std::env::temp_dir().join(format!("sync-{cut}-{}.mp4", std::process::id()));
+            assert_eq!(crate::muxer::mux_to_mp4_until(
+                &file.to_string_lossy(), &video[..video.partition_point(|f| f.pts100ns < end)], &audio,
+                48000, 2, 60, 160, 96, 2, end,
+            ), crate::IR_OK);
+            if let Some(ffmpeg) = std::env::var_os("REPLAY_TEST_FFMPEG") {
+                let decode = |args: &[&str]| {
+                    let result = std::process::Command::new(&ffmpeg)
+                        .args(["-hide_banner", "-i"]).arg(&file).args(args).arg("pipe:1").output().unwrap();
+                    assert!(result.status.success());
+                    result
+                };
+                // Inspect original presentation times rather than sampling on
+                // a 60 Hz grid, which would mask fractional edits.
+                let v = decode(&["-an", "-vf", "scale=1:1,format=gray,showinfo", "-f", "null"]);
+                let audio = decode(&["-vn", "-ac", "1", "-f", "s16le"]).stdout;
+                let flashes: Vec<f64> = String::from_utf8_lossy(&v.stderr).lines()
+                    .filter(|s| s.contains("mean:[25"))
+                    .map(|s| s.split_once("pts_time:").unwrap().1.split_whitespace().next().unwrap().parse().unwrap())
+                    .collect();
+                assert_eq!(flashes.len(), 2);
+                for at in flashes {
+                    let p = (at * 48000.0).round() as usize;
+                    let level = |i: &usize| i16::from_le_bytes([audio[2*i],audio[2*i+1]]).unsigned_abs();
+                    let peak = (p.saturating_sub(9600)..=(p+9600).min(audio.len()/2-1)).max_by_key(level).unwrap();
+                    assert!(level(&peak) > 1000 && peak.abs_diff(p) <= 1, "cut {cut}, time {at}, pulse {peak}, expected {p}");
+                }
+            }
+            std::fs::remove_file(file).unwrap();
+        }
+        unsafe { CoUninitialize(); }
+    }
+
     #[test]
     fn software_and_auto_encode_real_4k_frames() {
         unsafe {

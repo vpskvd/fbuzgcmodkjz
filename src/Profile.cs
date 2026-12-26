@@ -49,12 +49,16 @@ public sealed class Settings
            || SpecificWindows.Select(a=>a.Executable+"|"+a.Keyword).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=SpecificWindows.Count)
             throw new InvalidDataException("Check game names, file names ending in .exe and duplicate rules.");
         if(SystemAudioApps.Any(a=>!Exe(a))) throw new InvalidDataException("For audio, use a file name ending in .exe without a path.");
-        SystemAudioApps=SystemAudioApps.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        SystemAudioApps=SystemAudioApps.Select(a=>a.ToLowerInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if(RecordSystemAudio && SystemAudioMode=="SelectedApps" && (!RecorderEngine.SupportsSelectedAppAudio || SystemAudioApps.Count==0))
             throw new InvalidDataException("Requires Windows 20348+ and at least one audio app.");
     }
     public void CheckHardware()
     {
+        if(RecordSystemAudio && CaptureTarget=="SpecificWindows" && !RecorderEngine.SupportsSelectedAppAudio)
+            throw new IOException("Game audio requires Windows build 20348 or newer. Turn off game audio to record video only.");
+        if(RecordSystemAudio && SystemAudioMode=="SelectedApps" && string.Join("|",SystemAudioApps).Length>8192)
+            throw new IOException("Too many audio applications. Remove some entries and try again.");
         if(CaptureTarget=="Display"){
             if(ReplayEngine.EnumerateMonitors().Count<=CaptureMonitorIndex) throw new IOException("Display unavailable. Refresh the display list.");
             if(CaptureMethod=="Dxgi" && !ReplayEngine.DxgiDuplicationSupported()) throw new IOException("DXGI unavailable. Choose WGC.");

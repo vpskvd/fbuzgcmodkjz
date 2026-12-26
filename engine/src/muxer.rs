@@ -871,6 +871,25 @@ pub fn mux_to_mp4(
         end,
     )
 }
+// A player can round an edit inside a sample forward to the next frame,
+// advancing the whole video relative to AAC. Keep the image on screen at
+// the cut, shorten only its visible duration, and retain decoder preroll.
+// Only modify the local MP4 timeline, never the live replay ring.
+fn align_replay_start(video: &mut [VideoSample], requested: i64) -> i64 {
+    let first = video[0].pts100ns;
+    if requested <= first { return first; }
+    let next = video.partition_point(|v| v.pts100ns < requested);
+    // Two boundaries closer than one 90 kHz tick can quantize to the
+    // same timestamp. Use the existing boundary to avoid a zero delta.
+    if let Some(frame) = video.get(next) {
+        if frame.pts100ns - requested <= (SECOND_100NS + VIDEO_TIMESCALE as i64 - 1) / VIDEO_TIMESCALE as i64 {
+            return frame.pts100ns;
+        }
+    }
+    video[next-1].pts100ns = requested;
+    requested
+}
+
 pub fn mux_to_mp4_until(
     path: &str,
     v: &[VideoSample],
@@ -943,8 +962,9 @@ pub fn mux_to_mp4_until(
     }
     let config: &[u8] = &avcc;
 
-    let presentation_start = first_pts.max(trim_start);
-    let skip_ticks = (((presentation_start - first_pts) as i128 * VIDEO_TIMESCALE as i128)
+    let presentation_start = align_replay_start(&mut vsamples, trim_start);
+    let first_pts = vsamples[0].pts100ns;
+    let skip_ticks = (((presentation_start - first_pts) as i128 * VIDEO_TIMESCALE as i128 + SECOND_100NS as i128 / 2)
         / SECOND_100NS as i128)
         .clamp(0, i32::MAX as i128) as u32;
     let aslices = clip_audio_to_window(a, presentation_start, last_end, a_sample_rate, a_channels);
@@ -1094,6 +1114,22 @@ mod tests {
     use super::*;
 
     const RATE: u32 = 48_000;
+
+    #[test]
+    fn cuts_use_a_common_frame_boundary_without_skipping_stalls() {
+        for fps in [30u32, 60, 120] {
+            let at = SECOND_100NS / fps as i64;
+            let video = [0, at, at*2, SECOND_100NS].map(|pts100ns|
+                VideoSample { data: &[], keyframe: pts100ns == 0, pts100ns });
+            assert_eq!(align_replay_start(&mut video.clone(), i64::MIN), 0);
+            assert_eq!(align_replay_start(&mut video.clone(), at/2), at/2);
+            assert_eq!(align_replay_start(&mut video.clone(), at-1), at);
+            let mut stalled = video.clone();
+            assert_eq!(align_replay_start(&mut stalled, at*3), at*3);
+            assert_eq!(stalled.map(|v| v.pts100ns), [0, at, at*3, SECOND_100NS]);
+            assert_eq!(video[2].pts100ns, at*2);
+        }
+    }
 
     #[test]
     fn missing_keyframe_after_eviction_does_not_create_a_broken_clip() {

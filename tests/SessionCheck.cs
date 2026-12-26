@@ -54,6 +54,11 @@ internal sealed partial class Shell
             await Task.Delay(700);
             Checks.Log("active "+recorder!.ReadStats());
             using(var f=File.Create(Path.Combine(Checks.Root,"active.png")))await core!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
+            var live=recorder;
+            var frameCount=live.ReadStats().Frames;
+            await core.ExecuteScriptAsync("change('micSuppression',90);document.querySelector('.commitKey').click()");
+            await Until(()=>!busy&&config.MicSuppression==90,"live suppression setting");
+            if(recorder!=live||live.ReadStats().Frames<frameCount)throw new Exception("Live adjustment reset the buffer");
             await core.ExecuteScriptAsync("change('theme','light');change('notify',true);change('replayDurationSeconds',18)");
             await Until(()=>config.Theme=="light"&&Store.Read<Settings>("settings").Theme=="light","theme persists during capture");
             if(config.ReplayDurationSeconds!=5||recorder.ReadStats().Frames<=50)throw new Exception("Active replay changed");
@@ -77,6 +82,7 @@ internal sealed partial class Shell
             var stamp=self.TotalProcessorTime;
             var wall=Stopwatch.StartNew();
             await Task.Delay(4000);
+            Checks.Log("Tray WebView memory target="+core.MemoryUsageTargetLevel);
             self.Refresh();
             Checks.Log($"Tray host CPU {(self.TotalProcessorTime-stamp).TotalMilliseconds/wall.ElapsedMilliseconds/Environment.ProcessorCount*100:F2}% total, WS {self.WorkingSet64/1048576} MiB + webviews, wall {wall.ElapsedMilliseconds} ms");
             Checks.Log("tray "+recorder.ReadStats());
@@ -94,6 +100,25 @@ internal sealed partial class Shell
             var msg=Message.Create(Handle,0x312,(IntPtr)71,IntPtr.Zero);
             WndProc(ref msg);
             await Until(()=>saved!=lastFile&&!busy,"WM_HOTKEY dispatch");
+            pattern.Kill();
+            await Until(()=>pattern.HasExited&&!busy&&lastState=="replay ready","retained after test process termination");
+            string blocked=Path.Combine(Checks.Root,"blocked");
+            File.WriteAllText(blocked,"file");
+            if(recorder!.SaveReplay("",blocked).Success||!recorder.TryGetBufferStats(out _,out var ms)||ms<500)
+                throw new Exception("Lost replay on failed save");
+            Checks.Log($"PASS retained {ms} ms after failed save");
+            await core.ExecuteScriptAsync("change('reserveGb',1);document.querySelector('.commitKey').click()");
+            await Until(()=>!busy&&config.ReserveGb==1&&lastState=="replay ready","retained after changing disk reserve");
+            saved=lastFile;
+            await Task.Delay(1100);
+            if(await core.ExecuteScriptAsync("document.querySelector('[data-do=save]').disabled")!="false")throw new Exception("Save disabled");
+            WndProc(ref msg);
+            await Until(()=>saved!=lastFile&&!busy&&lastState=="waiting for game","save after crash and release");
+            var final=await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(lastFile!));
+            if(final.EmbeddedAudioTracks.Count==0||final.OriginalDuration.TotalMilliseconds<ms-500||
+                !string.Equals(Path.GetFileName(Path.GetDirectoryName(lastFile)),"test drive",StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Invalid retained MP4: "+lastFile);
+            Checks.Log($"PASS recovered {final.OriginalDuration.TotalSeconds}s with audio");
             await core.ExecuteScriptAsync("stopBox();$('[data-do=accept]').click()");
             await Until(()=>recorder==null&&!busy,"stop and release");
             await Until(()=>Store.Read<Settings>("settings").ReplayDurationSeconds==18,"saved duration retained after stopping");

@@ -132,6 +132,7 @@ pub struct SharedState {
     pub aring_bytes: AtomicI64,
     pub mring: Mutex<VecDeque<RingAudio>>,
     pub mring_bytes: AtomicI64,
+    audio_ready: Condvar,
     mic_ready: Condvar,
 
     pub raw: Mutex<VecDeque<RawFrame>>,
@@ -256,6 +257,7 @@ impl SharedState {
             aring_bytes: AtomicI64::new(0),
             mring: Mutex::new(VecDeque::new()),
             mring_bytes: AtomicI64::new(0),
+            audio_ready: Condvar::new(),
             mic_ready: Condvar::new(),
             raw: Mutex::new(VecDeque::new()),
             raw_wait: Condvar::new(),
@@ -374,7 +376,8 @@ impl SharedState {
             .fetch_add(frames as i64, Ordering::Relaxed);
         self.audio_got_frames.store(1, Ordering::Relaxed);
         let secs = self.ring_seconds.load(Ordering::Relaxed);
-        trim_audio_ring(&mut ring, &self.aring_bytes, secs);
+        trim_audio_ring(&mut ring, &self.aring_bytes, secs.saturating_add(1));
+        self.audio_ready.notify_one();
     }
 
     pub fn push_mic(&self, data: &[u8], frames: u32) {
@@ -419,36 +422,36 @@ impl SharedState {
         self.mic_live_peak.store(smoothed, Ordering::Relaxed);
         let secs = self.ring_seconds.load(Ordering::Relaxed);
         // Keep the leading edge while a save waits for the last filtered block.
-        let filtered = self.mic_suppression.load(Ordering::Relaxed) != 0;
-        trim_audio_ring(&mut ring, &self.mring_bytes, secs.saturating_add(i32::from(filtered)));
-        if filtered { self.mic_ready.notify_one(); }
+        trim_audio_ring(&mut ring, &self.mring_bytes, secs.saturating_add(1));
+        self.mic_ready.notify_one();
     }
 
-    fn microphone_snapshot(&self, end: i64) -> Vec<RingAudio> {
-        let mut ring = self.mring.lock().unwrap_or_else(|e| e.into_inner());
-        if self.mic_suppression.load(Ordering::Acquire) == 0 {
-            return ring.iter().cloned().collect();
-        }
-        // RNNoise needs a following block. Wait only for this clip's fixed
-        // boundary and never hold the system audio or video locks while waiting.
-        if self.running.load(Ordering::Acquire) && !self.is_paused.load(Ordering::Acquire)
-            && !ring.is_empty() && self.mic_fail_hr.load(Ordering::Relaxed) == 0
-        {
-            (ring, _) = self.mic_ready.wait_timeout_while(ring, Duration::from_millis(40), |q| {
-                q.back().is_some_and(|p| p.pts100ns + p.frames as i64 * SECOND_100NS / (AUDIO_RATE as i64) < end)
-            }).unwrap_or_else(|e| e.into_inner());
-        }
-        let mut out: Vec<_> = ring.iter().take_while(|p| p.pts100ns < end).cloned().collect();
-        if let Some(last) = out.last_mut() {
-            // Include each sample whose start is strictly before the cut.
-            let span = (end - last.pts100ns) as u64;
-            let samples = span.saturating_mul(AUDIO_RATE as u64).div_ceil(SECOND_100NS as u64) as i64;
-            if samples < last.frames as i64 {
-                last.frames = samples as u32;
-                last.data.truncate(samples as usize * 2);
-            }
-        }
-        out
+    // Save at one frozen boundary even if the WASAPI workers or RNNoise
+    // are a packet behind. Never wait while holding another stream's lock.
+    fn audio_snapshot(&self, mic: bool, end: i64, deadline: Instant) -> Vec<RingAudio> {
+        let (source, ready, error, channels) = if mic {
+            (&self.mring, &self.mic_ready, &self.mic_fail_hr, 1)
+        } else {
+            (&self.aring, &self.audio_ready, &self.audio_fail_hr, 2)
+        };
+        let ring = source.lock().unwrap_or_else(|e| e.into_inner());
+        let (ring, _) = ready.wait_timeout_while(ring, deadline.saturating_duration_since(Instant::now()), |q| {
+            self.running.load(Ordering::Acquire) && !self.is_paused.load(Ordering::Acquire)
+                && error.load(Ordering::Relaxed) == 0
+                && q.back().is_some_and(|p| {
+                    let behind = end - (p.pts100ns + p.frames as i64 * SECOND_100NS / AUDIO_RATE as i64);
+                    // Per-app loopback omits silent packets. Don't wait for an idle app.
+                    (1..=SECOND_100NS / 10).contains(&behind)
+                })
+        }).unwrap_or_else(|e| e.into_inner());
+        ring.iter().take_while(|p| p.pts100ns < end).map(|p| {
+            // Different applications may have several packets crossing the same cut.
+            let span = (end - p.pts100ns) as u64;
+            let frames = span.saturating_mul(AUDIO_RATE as u64).div_ceil(SECOND_100NS as u64)
+                .min(p.frames as u64) as u32;
+            let len = (frames as usize * channels * 2).min(p.data.len());
+            RingAudio { data: p.data[..len].to_vec(), frames, pts100ns: p.pts100ns }
+        }).collect()
     }
 
     pub fn reset_for_start(
@@ -1406,9 +1409,9 @@ impl Engine {
         let video: Vec<muxer::VideoSample> = snapshot.iter().map(|f| muxer::VideoSample {
             data: f.data.as_slice(), keyframe: f.keyframe, pts100ns: f.pts100ns,
         }).collect();
-        let sys: Vec<_> = self.shared.aring.lock().unwrap_or_else(|e| e.into_inner())
-            .iter().cloned().collect();
-        let mic = self.shared.microphone_snapshot(end);
+        let deadline = Instant::now() + Duration::from_millis(45);
+        let sys = self.shared.audio_snapshot(false, end, deadline);
+        let mic = self.shared.audio_snapshot(true, end, deadline);
         let max_frames = (self.shared.ring_seconds.load(Ordering::Relaxed).max(1) as i64 + 1)
             * AUDIO_RATE as i64;
         let mixed = audio::mix(&sys, &mic, max_frames);
@@ -2034,7 +2037,7 @@ pub unsafe extern "C" fn IR_SetMicSuppression(engine: *mut Engine, percent: u32)
     guard!({
         let Some(engine) = engine.as_ref() else { return IR_FAIL; };
         let _op = engine.op.lock().unwrap_or_else(|e| e.into_inner());
-        if percent > 100 || engine.is_running() {
+        if percent > 100 {
             return IR_FAIL;
         }
         engine.shared.mic_suppression.store(percent, Ordering::Release);
@@ -2052,12 +2055,13 @@ pub unsafe extern "C" fn IR_SetAudioApps(engine: *mut Engine, apps: *const u16) 
             Vec::new()
         } else {
             let mut len = 0usize;
-            while *apps.add(len) != 0 && len < 8192 {
+            while len <= 8192 && *apps.add(len) != 0 {
                 len += 1;
             }
+            if len > 8192 { return IR_FAIL; }
             let raw = String::from_utf16_lossy(std::slice::from_raw_parts(apps, len));
             raw.split(['|', '\n', ';'])
-                .map(|s| s.trim().to_ascii_lowercase())
+                .map(|s| s.trim().to_lowercase())
                 .filter(|s| !s.is_empty())
                 .collect()
         };
@@ -2163,6 +2167,32 @@ mod pause_tests {
         assert_eq!(state.capture_time(999), None);
         assert_eq!(state.capture_time(1100), Some(100));
     }
+    #[test]
+    fn oversized_audio_selection_keeps_the_previous_filter() {
+        let mut engine = Engine::new();
+        let valid: Vec<u16> = "ТЕСТ.exe|Game.EXE\0".encode_utf16().collect();
+        let oversized: Vec<u16> = ("a".repeat(8193) + "\0").encode_utf16().collect();
+        assert_eq!(unsafe { IR_SetAudioApps(&mut engine, valid.as_ptr()) }, IR_OK);
+        assert_eq!(unsafe { IR_SetAudioApps(&mut engine, oversized.as_ptr()) }, IR_FAIL);
+        assert_eq!(*engine.shared.audio_apps.lock().unwrap(), ["тест.exe", "game.exe"]);
+    }
+
+    #[test]
+    fn live_save_trims_every_overlapping_source_to_the_same_boundary() {
+        let s = SharedState::new();
+        s.running.store(true, Ordering::Release);
+        s.store_system_audio(vec![1;1920], 480, 0);
+        s.store_system_audio(vec![2;1920], 480, 50_000);
+        s.store_system_audio(vec![3;1920], 480, 75_000);
+        s.push_mic_at(&[0;960], 480, 0);
+        let sys = s.audio_snapshot(false, 75_000, Instant::now());
+        let mic = s.audio_snapshot(true, 75_000, Instant::now());
+        assert_eq!(sys.len(), 2);
+        assert_eq!((sys[0].frames, sys[1].frames, mic[0].frames), (360, 120, 360));
+        assert_eq!((sys[0].data.len(), sys[1].data.len(), mic[0].data.len()), (1440,480,720));
+        assert_eq!(s.aring.lock().unwrap().len(), 3);
+    }
+
     #[test]
     fn selected_app_packets_mix_by_capture_time_even_when_arrival_order_differs() {
         let state = SharedState::new();

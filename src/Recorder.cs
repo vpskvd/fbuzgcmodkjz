@@ -143,6 +143,7 @@ public sealed class RecorderEngine : IDisposable
     private GameDetector _desktopDetector;
     private System.Threading.Timer? _targetTimer;
     private CaptureWindow? _target;
+    private string? _retainedGame;
     private IntPtr _candidate;
     private DateTime _candidateSince;
     private CaptureSurface? _pendingSurface;
@@ -154,13 +155,13 @@ public sealed class RecorderEngine : IDisposable
 
     public bool IsPaused { get { lock (_opLock) return _armed && _specific && _paused; } }
     public string TargetState { get { lock (_opLock) return _targetState; } }
-    public string ActiveGameName { get { lock (_opLock) return _specific ? (_target?.Game ?? "") : ""; } }
+    public string ActiveGameName { get { lock (_opLock) return _specific ? (_target?.Game ?? _retainedGame ?? "") : ""; } }
 
     private readonly object _lock = new();
     private readonly object _opLock = new();
     private readonly Settings _settings;
     private Settings _captureSettings = new();
-    private readonly ReplayEngine _engine = new();
+    private volatile ReplayEngine _engine = new();
 
     private long _lastHealthTicks = -1;
     private int _noProgressPolls;
@@ -237,13 +238,9 @@ public sealed class RecorderEngine : IDisposable
                 return true;
             }
 
-            if (++_noProgressPolls >= 8)
-            {
-                _lastHealthTicks = -1;
-                return false;
-            }
-
-            return true;
+            // Stay unhealthy until a new heartbeat arrives.
+            if (_noProgressPolls < 8) _noProgressPolls++;
+            return _noProgressPolls < 8;
         }
     }
 
@@ -341,6 +338,31 @@ public sealed class RecorderEngine : IDisposable
         return true;
     }
 
+    public void UpdateSuppression(int percent)
+    {
+        lock (_opLock)
+        {
+            _engine.UpdateSuppression(percent);
+            _captureSettings.MicSuppression = percent;
+        }
+    }
+
+    // Stop capture and drain the encoder. Keep the native ring until the
+    // file is committed, capture is explicitly stopped, or a new game starts.
+    private void RetainReplay()
+    {
+        _engine.StopBuffering();
+        if (_target != null && _engine.TryGetBufferStats(out _, out long ms) && ms >= 500)
+            _retainedGame = _target.Game;
+        else
+            _engine.Shutdown();
+        _target = null;
+        _candidate = IntPtr.Zero;
+        _pendingSurface = null;
+        _paused = true;
+        _targetState = _retainedGame != null ? "replay ready" : "waiting for game";
+    }
+
     private void PollTarget()
     {
         if (!Monitor.TryEnter(_opLock)) return;
@@ -349,14 +371,9 @@ public sealed class RecorderEngine : IDisposable
             if (!_armed || !_specific || _detector == null) return;
             if (_target != null && !GameDetector.IsAlive(_target))
             {
-                _engine.Shutdown();
-                _target = null;
-                _candidate = IntPtr.Zero;
-                _pendingSurface = null;
-                _paused = true;
+                RetainReplay();
                 _retryAt = default;
-                _targetState = "waiting for game";
-                Logger.Info("captured window closed; waiting for eligible foreground game.");
+                Logger.Info("Game window closed; waiting for eligible foreground game.");
             }
             var foreground = _detector.Foreground();
             if (foreground == null)
@@ -376,10 +393,8 @@ public sealed class RecorderEngine : IDisposable
                     _engine.GetStatus(out bool runAlt, out _, out _, out long framesAlt, out _, out bool errAlt, out _, out _, out _, out _);
                     if (!runAlt || errAlt || (!_paused && framesAlt == 0 && DateTime.UtcNow - _startedAt > TimeSpan.FromSeconds(8)))
                     {
-                        _engine.StopBuffering();
-                        _target = null;
-                        _paused = true;
-                        _targetState = "capture unavailable";
+                        RetainReplay();
+                        if (_retainedGame == null) _targetState = "capture unavailable";
                         _retryAt = DateTime.UtcNow.AddSeconds(5);
                         return;
                     }
@@ -390,7 +405,7 @@ public sealed class RecorderEngine : IDisposable
                 }
                 if (!_paused) _engine.SetPaused(true);
                 _paused = true;
-                _targetState = _target == null ? "waiting for game" : "paused";
+                _targetState = _retainedGame != null ? "replay ready" : _target == null ? "waiting for game" : "paused";
                 return;
             }
             bool changedTarget = _target?.Handle != foreground.Handle || _target?.ProcessId != foreground.ProcessId;
@@ -424,7 +439,27 @@ public sealed class RecorderEngine : IDisposable
                 if (verified?.Handle != foreground.Handle || verified.ProcessId != foreground.ProcessId || verified.Surface != foreground.Surface) return;
                 _engine.StopBuffering();
                 _target = foreground;
-                if (!StartNative(foreground.Handle))
+                if (_retainedGame != null)
+                {
+                    var retained = _engine;
+                    _engine = new ReplayEngine();
+                    bool started = false;
+                    try { started = StartNative(foreground.Handle); }
+                    finally
+                    {
+                        if (started) { _retainedGame = null; retained.Dispose(); }
+                        else
+                        {
+                            _engine.Dispose();
+                            _engine = retained;
+                            _target = null;
+                            _targetState = "replay ready";
+                            _retryAt = DateTime.UtcNow.AddSeconds(5);
+                        }
+                    }
+                    if (!started) return;
+                }
+                else if (!StartNative(foreground.Handle))
                 {
                     _target = null;
                     _targetState = "capture unavailable";
@@ -438,10 +473,8 @@ public sealed class RecorderEngine : IDisposable
             _engine.GetStatus(out bool running, out _, out _, out long frames, out _, out bool error, out _, out _, out _, out _);
             if (!running || error || (frames == 0 && DateTime.UtcNow - _startedAt > TimeSpan.FromSeconds(8)))
             {
-                _engine.StopBuffering();
-                _target = null;
-                _paused = true;
-                _targetState = "capture unavailable";
+                RetainReplay();
+                if (_retainedGame == null) _targetState = "capture unavailable";
                 _retryAt = DateTime.UtcNow.AddSeconds(5);
                 Logger.Warn("window capture unavailable; waiting before retrying.");
                 return;
@@ -491,6 +524,7 @@ public sealed class RecorderEngine : IDisposable
         lock (_opLock)
         {
             _armed = false;
+            if (_retainedGame != null) { _engine.Shutdown(); _retainedGame = null; }
             _targetTimer?.Dispose();
             _targetTimer = null;
             _target = null;
@@ -528,6 +562,7 @@ public sealed class RecorderEngine : IDisposable
 
     private string ResolveSaveCategory()
     {
+        if (_specific && _retainedGame != null) return GameDetector.SanitizeCategoryFolder(_retainedGame);
         if (_specific && _target != null)
             return GameDetector.SanitizeCategoryFolder(_target.Game);
 
@@ -618,6 +653,12 @@ public sealed class RecorderEngine : IDisposable
 
         if (rc == 0)
         {
+            if (_retainedGame != null)
+            {
+                _engine.Shutdown();
+                _retainedGame = null;
+                _targetState = "waiting for game";
+            }
             Logger.Info("MP4 committed");
             return new SaveReplayResult(SaveReplayOutcome.Success, destMp4, category);
         }
@@ -957,6 +998,15 @@ public sealed class ReplayEngine : IDisposable
 
             _hasError = false;
             return true;
+        }
+    }
+
+    internal void UpdateSuppression(int percent)
+    {
+        lock (_opLock)
+        {
+            if (_engine != IntPtr.Zero && IrNative.IR_SetMicSuppression(_engine, (uint)percent) != IrNative.OK)
+                throw new IOException("Could not change microphone noise suppression.");
         }
     }
 

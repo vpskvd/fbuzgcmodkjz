@@ -181,9 +181,10 @@ internal sealed partial class Shell:Form
     internal void Dispatch(Action a){
         if(!IsDisposed&&IsHandleCreated&&!quitting)try{BeginInvoke(a);}catch(InvalidOperationException){}
     }
+    bool BackgroundView=>!Visible||WindowState==FormWindowState.Minimized;
     void MemoryTarget(){
         if(core==null||quitting)return;
-        bool low=!Visible||WindowState==FormWindowState.Minimized;
+        bool low=BackgroundView;
         try{core.MemoryUsageTargetLevel=low?CoreWebView2MemoryUsageTargetLevel.Low:CoreWebView2MemoryUsageTargetLevel.Normal;}
         catch(NotImplementedException){ }
         pulse.Interval=low?1100:500;

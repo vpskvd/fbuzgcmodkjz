@@ -75,7 +75,10 @@ internal static class Offline
         var s=new Settings{RecordSystemAudio=true,SystemAudioMode="SelectedApps"};
         Invalid(s.Validate,"reject empty process allowlist");
         s.SystemAudioApps=["first.exe","FIRST.exe"];
-        s.Validate();Check(s.SystemAudioApps.Count==1,"normalize audio duplicates");
+        s.Validate();Check(s.SystemAudioApps.SequenceEqual(["first.exe"]),"normalize audio duplicates");
+        s.SystemAudioApps=Enumerable.Range(1,40).Select(i=>new string('a',210)+i+".exe").ToList();
+        Invalid(s.CheckHardware,"reject truncation of selected apps before capture");
+        s.SystemAudioApps=["first.exe"];
         s.CaptureMonitorIndex=int.MaxValue;
         Invalid(s.CheckHardware,"unavailable display blocks start before recording");
         s.RecordMicrophone=true;s.Microphone="Unavailable-"+Guid.NewGuid();s.CaptureTarget="SpecificWindows";
