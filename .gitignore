@@ -1,0 +1,17 @@
+build/
+dist/
+src/bin/
+src/obj/
+engine/target/
+*.user
+.vs/
+*.mp4
+*.pdb
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+
